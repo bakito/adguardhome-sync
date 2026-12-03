@@ -52,6 +52,20 @@ brew trust bakito/tap
 brew install --cask adguardhome-sync
 ```
 
+### Verify release artifacts
+
+Release archives and container images are built on GitHub Actions and carry
+[SLSA build provenance attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations).
+They can be verified with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+# release archive
+gh attestation verify adguardhome-sync_<version>_linux_amd64.tar.gz --repo bakito/adguardhome-sync
+
+# container image
+gh attestation verify oci://ghcr.io/bakito/adguardhome-sync:<version> --repo bakito/adguardhome-sync
+```
+
 ## Prerequisites
 
 Both the origin instance and replica(s) must be initially set up with AdguardHome via the AdguardHome installation
