@@ -18,19 +18,19 @@ TB_SEMVER ?= $(TB_LOCALBIN)/semver
 TB_SYFT ?= $(TB_LOCALBIN)/syft
 
 ## Tool Versions
-# renovate: packageName=github.com/kubernetes-sigs/controller-tools
+# renovate: datasource=go depName=github.com/kubernetes-sigs/controller-tools
 TB_CONTROLLER_GEN_VERSION ?= v0.23.0
-# renovate: packageName=github.com/golangci/golangci-lint/v2
+# renovate: datasource=go depName=github.com/golangci/golangci-lint/v2
 TB_GOLANGCI_LINT_VERSION ?= v2.15.0
-# renovate: packageName=github.com/goreleaser/goreleaser/v2
-TB_GORELEASER_VERSION ?= v2.20.3
-# renovate: packageName=github.com/uber-go/mock
+# renovate: datasource=go depName=github.com/goreleaser/goreleaser/v2
+TB_GORELEASER_VERSION ?= v2.20.5
+# renovate: datasource=go depName=github.com/uber-go/mock
 TB_MOCKGEN_VERSION ?= v0.6.0
-# renovate: packageName=github.com/oapi-codegen/oapi-codegen/v2
+# renovate: datasource=go depName=github.com/oapi-codegen/oapi-codegen/v2
 TB_OAPI_CODEGEN_VERSION ?= v2.9.0
-# renovate: packageName=github.com/bakito/semver
+# renovate: datasource=go depName=github.com/bakito/semver
 TB_SEMVER_VERSION ?= v1.1.13
-# renovate: packageName=github.com/anchore/syft/cmd/syft
+# renovate: datasource=go depName=github.com/anchore/syft/cmd/syft
 TB_SYFT_VERSION ?= v1.57.2
 
 ## Tool Installer
