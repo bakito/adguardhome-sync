@@ -1,9 +1,3 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "dependencyDashboard": {
-    "enabled": true
-  },
-  "extends": [
-    "customManagers:makefileVersions"
-  ]
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json"
 }
