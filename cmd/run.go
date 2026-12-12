@@ -54,7 +54,7 @@ func init() {
 		Int(config.FlagAPIPort, 8080, "Sync API Port, the API endpoint will be started to enable remote triggering; if 0 port API is disabled.")
 	doCmd.PersistentFlags().String(config.FlagAPIUsername, "", "Sync API username")
 	doCmd.PersistentFlags().String(config.FlagAPIPassword, "", "Sync API password")
-	doCmd.PersistentFlags().String(config.FlagAPIDarkMode, "", "API UI in dark mode")
+	doCmd.PersistentFlags().Bool(config.FlagAPIDarkMode, false, "API UI in dark mode")
 
 	doCmd.PersistentFlags().Bool(config.FlagFeatureDhcpServerConfig, true, "Enable DHCP server config feature")
 	doCmd.PersistentFlags().Bool(config.FlagFeatureDhcpStaticLeases, true, "Enable DHCP server static leases feature")

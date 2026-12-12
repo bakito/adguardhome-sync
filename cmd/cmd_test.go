@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"testing"
+
+	"github.com/spf13/pflag"
 )
 
 func Test_RootCommand(t *testing.T) {
@@ -62,5 +64,33 @@ func Test_RunCommand(t *testing.T) {
 				t.Errorf("Flag %s default value = %v, want %v", tt.name, flag.DefValue, tt.defValue)
 			}
 		})
+	}
+}
+
+func Test_RunCommand_APIDarkMode(t *testing.T) {
+	const name = "api-dark-mode"
+	registered := doCmd.PersistentFlags().Lookup(name)
+	if registered == nil {
+		t.Fatal("api-dark-mode flag not found")
+	}
+	flag := *registered
+	previous := flag.Value.String()
+	t.Cleanup(func() {
+		if err := flag.Value.Set(previous); err != nil {
+			t.Error(err)
+		}
+	})
+
+	flags := pflag.NewFlagSet("run", pflag.ContinueOnError)
+	flags.AddFlag(&flag)
+	if err := flags.Parse([]string{"--api-dark-mode=true"}); err != nil {
+		t.Fatal(err)
+	}
+	darkMode, err := flags.GetBool(name)
+	if err != nil {
+		t.Fatalf("cannot read --api-dark-mode=true as a boolean: %v", err)
+	}
+	if !darkMode {
+		t.Error("--api-dark-mode=true did not enable dark mode")
 	}
 }
