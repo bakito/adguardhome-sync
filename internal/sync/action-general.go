@@ -267,18 +267,21 @@ var (
 			}
 		}
 
-		for _, lease := range a {
-			if err := ac.client.AddDHCPStaticLease(lease); err != nil {
-				ac.rl.With("hostname", lease.Hostname, "error", err).Error("error adding dhcp static lease")
+		// Updates are applied before adds: an update may free an IP that a new lease
+		// needs (e.g. an IP moves from one MAC to another while the old MAC gets a new IP).
+		// AdGuard Home rejects a static lease whose IP is still held by another one.
+		for _, lease := range u {
+			if err := ac.client.UpdateDHCPStaticLease(lease); err != nil {
+				ac.rl.With("hostname", lease.Hostname, "error", err).Error("error updating dhcp static lease")
 				if !ac.cfg.ContinueOnError {
 					return err
 				}
 			}
 		}
 
-		for _, lease := range u {
-			if err := ac.client.UpdateDHCPStaticLease(lease); err != nil {
-				ac.rl.With("hostname", lease.Hostname, "error", err).Error("error updating dhcp static lease")
+		for _, lease := range a {
+			if err := ac.client.AddDHCPStaticLease(lease); err != nil {
+				ac.rl.With("hostname", lease.Hostname, "error", err).Error("error adding dhcp static lease")
 				if !ac.cfg.ContinueOnError {
 					return err
 				}

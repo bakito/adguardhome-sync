@@ -1069,6 +1069,29 @@ func TestSync(t *testing.T) {
 					t.Error("actionDHCPStaticLeases() error = nil, want error")
 				}
 			})
+			t.Run("should apply updates before adds when an IP moves to another MAC", func(t *testing.T) {
+				env := newTestEnv(t)
+				// replica: mac1 holds 1.2.3.4
+				// origin:  mac2 takes 1.2.3.4, mac1 moves to 1.2.3.5
+				oldLease := model.DhcpStaticLease{Mac: "mac1", Ip: "1.2.3.4", Hostname: "host1"}
+				movedLease := model.DhcpStaticLease{Mac: "mac1", Ip: "1.2.3.5", Hostname: "host1-old"}
+				newLease := model.DhcpStaticLease{Mac: "mac2", Ip: "1.2.3.4", Hostname: "host1"}
+				env.ac.origin.dhcpServerConfig = &model.DhcpStatus{
+					StaticLeases: []model.DhcpStaticLease{newLease, movedLease},
+				}
+				rsc := &model.DhcpStatus{
+					StaticLeases: []model.DhcpStaticLease{oldLease},
+				}
+				env.cl.EXPECT().DhcpConfig().Return(rsc, nil)
+				gm.InOrder(
+					env.cl.EXPECT().UpdateDHCPStaticLease(movedLease).Return(nil),
+					env.cl.EXPECT().AddDHCPStaticLease(newLease).Return(nil),
+				)
+				err := actionDHCPStaticLeases(env.ac)
+				if err != nil {
+					t.Errorf("actionDHCPStaticLeases() error = %v, want nil", err)
+				}
+			})
 		})
 
 		t.Run("tlsConfig", func(t *testing.T) {
