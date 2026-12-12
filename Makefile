@@ -113,7 +113,7 @@ kind-create:
 kind-test:
 	@./testdata/e2e/bin/install-chart.sh $(MODE)
 
-# renovate: packageName=AdguardTeam/AdGuardHome
+# renovate: datasource=go depName=github.com/AdguardTeam/AdGuardHome
 ADGUARD_HOME_VERSION ?= v1.0.0
 
 update-e2e-versions:
