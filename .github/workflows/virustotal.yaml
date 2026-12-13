@@ -16,6 +16,10 @@ on:
         required: false
         type: string
         default: ''
+    secrets:
+      VT_API_KEY:
+        description: 'VirusTotal API key'
+        required: true
 
 jobs:
   scan_release:
