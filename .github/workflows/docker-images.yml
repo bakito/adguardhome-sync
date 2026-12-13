@@ -23,7 +23,9 @@ concurrency:
   group: docker-images-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-permissions: read-all
+# keep this a subset of what the calling job in release.yml grants (workflow_call can't exceed the caller)
+permissions:
+  contents: read
 
 jobs:
   images:
