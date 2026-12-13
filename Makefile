@@ -114,7 +114,7 @@ kind-test:
 	@./testdata/e2e/bin/install-chart.sh $(MODE)
 
 # renovate: datasource=go depName=github.com/AdguardTeam/AdGuardHome
-ADGUARD_HOME_VERSION ?= v1.0.0
+ADGUARD_HOME_VERSION ?= v1.0.2
 
 update-e2e-versions:
 	go run cmd/e2e/main.go $(ADGUARD_HOME_VERSION)
