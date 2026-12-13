@@ -50,7 +50,6 @@ jobs:
         with:
           subject-checksums: dist/checksums.txt
 
-
   docker-images:
     name: docker images
     needs: goreleaser
@@ -66,3 +65,13 @@ jobs:
     secrets:
       REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
       REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+
+  virustotal:
+    needs: goreleaser
+    permissions:
+      contents: write
+    uses: ./.github/workflows/virustotal.yaml
+    with:
+      release_tag: ${{ github.ref_name }}
+    secrets:
+      VT_API_KEY: ${{ secrets.VT_API_KEY }}
