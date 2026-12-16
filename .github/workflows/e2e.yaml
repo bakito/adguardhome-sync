@@ -35,19 +35,17 @@ jobs:
         with:
           go-version-file: "go.mod"
 
-      - name: Install kind with registry
-        uses: bakito/kind-with-registry-action@b13dc5fd599a5c774e7ca721d6e7a34f7269d2d8 # v1.0.1
+      - name: Create kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
-          kind_cluster_name: adguardhome-sync-e2e
+          cluster_name: adguardhome-sync-e2e
+          config: testdata/e2e/kind.yaml
 
       - name: Build image
         run: ./testdata/e2e/bin/build-image.sh
 
       - name: Install Helm Chart
         run: ./testdata/e2e/bin/install-chart.sh ${{ matrix.build.mode }}
-
-      - name: Wait for AdGuardHome pods
-        run: ./testdata/e2e/bin/wait-for-agh-pods.sh
 
       - name: Run Go E2E Tests
         env:
