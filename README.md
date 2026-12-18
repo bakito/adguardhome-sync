@@ -617,6 +617,10 @@ All credit for this method goes to [Brunty](https://github.com/brunty) who has a
 more [detailed write up](https://brunty.me/post/replicate-adguard-home-settings-into-home-assistant-adguard-home-addon/)
 about this on his blog.
 
+Home Assistant OS users can run adguardhome-sync using the
+[community-maintained Home Assistant app](https://github.com/systemedomotiqueresilient/ha-apps/tree/main/adguardhome-sync).
+Please report app-specific issues to the app's repository.
+
 ## Log Level
 
 The log level can be set with the environment variable: `LOG_LEVEL`
