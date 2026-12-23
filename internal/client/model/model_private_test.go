@@ -260,6 +260,18 @@ func TestStats_sumUp(t *testing.T) {
 			want: new([]int{5, 7}),
 		},
 		{
+			name: "should keep target values if other is shorter",
+			s1:   new([]int{1, 2, 3}),
+			s2:   new([]int{4}),
+			want: new([]int{5, 2, 3}),
+		},
+		{
+			name: "should return target values if other is empty",
+			s1:   new([]int{1, 2}),
+			s2:   new([]int{}),
+			want: new([]int{1, 2}),
+		},
+		{
 			name: "should return target if other is nil",
 			s1:   new([]int{1, 2}),
 			s2:   nil,
