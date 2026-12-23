@@ -1,8 +1,6 @@
 package sync
 
 import (
-	"fmt"
-
 	"go.uber.org/zap"
 
 	"github.com/bakito/adguardhome-sync/internal/client"
@@ -137,11 +135,9 @@ var (
 			}
 		}
 
-		if ac.features().Filters.UserRules {
-			if ptrToString(ac.origin.filters.UserRules) != ptrToString(rf.UserRules) {
-				if err = ac.client.SetCustomRules(ac.origin.filters.UserRules); err != nil {
-					return err
-				}
+		if ac.features().Filters.UserRules && !model.EqualsStringSlice(ac.origin.filters.UserRules, rf.UserRules, false) {
+			if err = ac.client.SetCustomRules(ac.origin.filters.UserRules); err != nil {
+				return err
 			}
 		}
 
@@ -360,11 +356,4 @@ func ptrEquals[I comparable](a, b *I) bool {
 		return false
 	}
 	return *a == *b
-}
-
-func ptrToString[I any](i *I) string {
-	if i == nil {
-		return ""
-	}
-	return fmt.Sprintf("%v", i)
 }

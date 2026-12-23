@@ -570,6 +570,26 @@ func TestSync(t *testing.T) {
 					t.Errorf("actionFilters() error = %v, want nil", err)
 				}
 			})
+			t.Run("should sync a rule moved out of a comment", func(t *testing.T) {
+				env := newTestEnv(t)
+				rules := new([]string{"! comment", "||blocked.example^"})
+				env.ac.origin.filters = &model.FilterStatus{UserRules: rules}
+				replica := &model.FilterStatus{UserRules: new([]string{"! comment ||blocked.example^"})}
+				env.cl.EXPECT().Filtering().Return(replica, nil)
+				env.cl.EXPECT().SetCustomRules(rules)
+				if err := actionFilters(env.ac); err != nil {
+					t.Errorf("actionFilters() error = %v, want nil", err)
+				}
+			})
+			t.Run("should skip identical user rules", func(t *testing.T) {
+				env := newTestEnv(t)
+				env.ac.origin.filters = &model.FilterStatus{UserRules: new([]string{"! comment", "||blocked.example^"})}
+				replica := &model.FilterStatus{UserRules: new([]string{"! comment", "||blocked.example^"})}
+				env.cl.EXPECT().Filtering().Return(replica, nil)
+				if err := actionFilters(env.ac); err != nil {
+					t.Errorf("actionFilters() error = %v, want nil", err)
+				}
+			})
 			t.Run("should have changed filtering config", func(t *testing.T) {
 				env := newTestEnv(t)
 				env.ac.origin.filters = &model.FilterStatus{}
