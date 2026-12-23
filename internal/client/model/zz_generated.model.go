@@ -365,6 +365,7 @@ func (e StatsTimeUnits) Valid() bool {
 // Defines values for TlsConfigKeyType.
 const (
 	TlsConfigKeyTypeECDSA TlsConfigKeyType = "ECDSA"
+	TlsConfigKeyTypeMLDSA TlsConfigKeyType = "MLDSA"
 	TlsConfigKeyTypeRSA   TlsConfigKeyType = "RSA"
 )
 
@@ -372,6 +373,8 @@ const (
 func (e TlsConfigKeyType) Valid() bool {
 	switch e {
 	case TlsConfigKeyTypeECDSA:
+		return true
+	case TlsConfigKeyTypeMLDSA:
 		return true
 	case TlsConfigKeyTypeRSA:
 		return true
@@ -825,8 +828,10 @@ type DNSConfig struct {
 	//
 	//
 	// Example: ["tls://1.1.1.1","tls://1.0.0.1"]
-	UpstreamDns     *[]string `json:"upstream_dns,omitempty"`
-	UpstreamDnsFile *string   `json:"upstream_dns_file,omitempty"`
+	UpstreamDns *[]string `json:"upstream_dns,omitempty"`
+
+	// UpstreamDnsFile Path to a file containing upstream DNS servers.  The file is read only when the DNS server is (re)configured and is not watched for changes.  Its contents take precedence over `upstream_dns`.  Empty lines and lines starting with `#` are ignored.  The file contents are validated on `POST /control/dns_config`.
+	UpstreamDnsFile *string `json:"upstream_dns_file,omitempty"`
 
 	// UpstreamMode Upstream modes enumeration.
 	UpstreamMode *DNSConfigUpstreamMode `json:"upstream_mode,omitempty"`
@@ -1551,7 +1556,7 @@ type TlsConfig struct {
 	// Example: ["*.example.org"]
 	DnsNames *[]string `json:"dns_names,omitempty"`
 
-	// DnscryptConfigFile Path to the DNSCrypt configuration file.
+	// DnscryptConfigFile Path to the DNSCrypt configuration file.  This property is only used in responses and is ignored in requests.
 	DnscryptConfigFile *string `json:"dnscrypt_config_file,omitempty"`
 
 	// Enabled enabled is the encryption (DoT/DoH/HTTPS) status
@@ -1596,7 +1601,8 @@ type TlsConfig struct {
 	// Example: 853
 	PortDnsOverTls *uint16 `json:"port_dns_over_tls,omitempty"`
 
-	// PortDnscrypt DNS-over-HTTPS port. If 0, DNSCrypt will be disabled.
+	// PortDnscrypt The DNSCrypt port.  If 0, DNSCrypt is disabled.  This property is only used in responses and is ignored in requests.
+	//
 	//
 	// Example: 5443
 	PortDnscrypt *uint16 `json:"port_dnscrypt,omitempty"`
@@ -8897,8 +8903,10 @@ type DnsInfoResp struct {
 		//
 		//
 		// Example: ["tls://1.1.1.1","tls://1.0.0.1"]
-		UpstreamDns     *[]string `json:"upstream_dns,omitempty"`
-		UpstreamDnsFile *string   `json:"upstream_dns_file,omitempty"`
+		UpstreamDns *[]string `json:"upstream_dns,omitempty"`
+
+		// UpstreamDnsFile Path to a file containing upstream DNS servers.  The file is read only when the DNS server is (re)configured and is not watched for changes.  Its contents take precedence over `upstream_dns`.  Empty lines and lines starting with `#` are ignored.  The file contents are validated on `POST /control/dns_config`.
+		UpstreamDnsFile *string `json:"upstream_dns_file,omitempty"`
 
 		// UpstreamMode Upstream modes enumeration.
 		UpstreamMode *DnsInfo200JSONResponseBodyUpstreamMode `json:"upstream_mode,omitempty"`
@@ -8975,8 +8983,10 @@ func (r DnsInfoResp) GetJSON200() *struct {
 	//
 	//
 	// Example: ["tls://1.1.1.1","tls://1.0.0.1"]
-	UpstreamDns     *[]string `json:"upstream_dns,omitempty"`
-	UpstreamDnsFile *string   `json:"upstream_dns_file,omitempty"`
+	UpstreamDns *[]string `json:"upstream_dns,omitempty"`
+
+	// UpstreamDnsFile Path to a file containing upstream DNS servers.  The file is read only when the DNS server is (re)configured and is not watched for changes.  Its contents take precedence over `upstream_dns`.  Empty lines and lines starting with `#` are ignored.  The file contents are validated on `POST /control/dns_config`.
+	UpstreamDnsFile *string `json:"upstream_dns_file,omitempty"`
 
 	// UpstreamMode Upstream modes enumeration.
 	UpstreamMode *DnsInfo200JSONResponseBodyUpstreamMode `json:"upstream_mode,omitempty"`
@@ -12848,8 +12858,10 @@ func ParseDnsInfoResp(rsp *http.Response) (*DnsInfoResp, error) {
 			//
 			//
 			// Example: ["tls://1.1.1.1","tls://1.0.0.1"]
-			UpstreamDns     *[]string `json:"upstream_dns,omitempty"`
-			UpstreamDnsFile *string   `json:"upstream_dns_file,omitempty"`
+			UpstreamDns *[]string `json:"upstream_dns,omitempty"`
+
+			// UpstreamDnsFile Path to a file containing upstream DNS servers.  The file is read only when the DNS server is (re)configured and is not watched for changes.  Its contents take precedence over `upstream_dns`.  Empty lines and lines starting with `#` are ignored.  The file contents are validated on `POST /control/dns_config`.
+			UpstreamDnsFile *string `json:"upstream_dns_file,omitempty"`
 
 			// UpstreamMode Upstream modes enumeration.
 			UpstreamMode *DnsInfo200JSONResponseBodyUpstreamMode `json:"upstream_mode,omitempty"`
