@@ -158,6 +158,48 @@ func TestSafeSearchConfig_Equals(t *testing.T) {
 			o:    &model.SafeSearchConfig{Enabled: new(false)},
 			want: false,
 		},
+		{
+			name: "not equal bing",
+			ssc:  &model.SafeSearchConfig{Enabled: new(true), Bing: new(true)},
+			o:    &model.SafeSearchConfig{Enabled: new(true), Bing: new(false)},
+			want: false,
+		},
+		{
+			name: "not equal duckduckgo",
+			ssc:  &model.SafeSearchConfig{Enabled: new(true), Duckduckgo: new(true)},
+			o:    &model.SafeSearchConfig{Enabled: new(true), Duckduckgo: new(false)},
+			want: false,
+		},
+		{
+			name: "not equal ecosia",
+			ssc:  &model.SafeSearchConfig{Enabled: new(true), Ecosia: new(true)},
+			o:    &model.SafeSearchConfig{Enabled: new(true), Ecosia: new(false)},
+			want: false,
+		},
+		{
+			name: "not equal google",
+			ssc:  &model.SafeSearchConfig{Enabled: new(true), Google: new(true)},
+			o:    &model.SafeSearchConfig{Enabled: new(true), Google: new(false)},
+			want: false,
+		},
+		{
+			name: "not equal pixabay",
+			ssc:  &model.SafeSearchConfig{Enabled: new(true), Pixabay: new(true)},
+			o:    &model.SafeSearchConfig{Enabled: new(true), Pixabay: new(false)},
+			want: false,
+		},
+		{
+			name: "not equal yandex",
+			ssc:  &model.SafeSearchConfig{Enabled: new(true), Yandex: new(true)},
+			o:    &model.SafeSearchConfig{Enabled: new(true), Yandex: new(false)},
+			want: false,
+		},
+		{
+			name: "not equal youtube",
+			ssc:  &model.SafeSearchConfig{Enabled: new(true), Youtube: new(true)},
+			o:    &model.SafeSearchConfig{Enabled: new(true), Youtube: new(false)},
+			want: false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
