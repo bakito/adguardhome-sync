@@ -520,9 +520,12 @@ func sumUp(t, o *[]int) *[]int {
 		oo := *o
 		var sum []int
 		for i := range tt {
-			if len(oo) >= i {
-				sum = append(sum, tt[i]+oo[i])
+			v := tt[i]
+			// other may be shorter: it is empty when the statistics are disabled
+			if i < len(oo) {
+				v += oo[i]
 			}
+			sum = append(sum, v)
 		}
 		return &sum
 	}
