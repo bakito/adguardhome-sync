@@ -55,7 +55,7 @@ jobs:
           fi
 
   test:
-    name: test
+    name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     # optional matrix legs may fail without failing the workflow
     continue-on-error: ${{ matrix.optional }}
