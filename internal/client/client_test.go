@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -80,13 +81,38 @@ func TestClient_Filter(t *testing.T) {
 			`{"name":"","url":"bar","whitelist":true}`,
 		)
 		defer ts.Close()
-		err := cl.AddFilter(true, model.Filter{Url: "foo"})
+		err := cl.AddFilter(true, model.Filter{Url: "foo", Enabled: true})
 		if err != nil {
 			t.Errorf("AddFilter(foo) error = %v", err)
 		}
-		err = cl.AddFilter(true, model.Filter{Url: "bar"})
+		err = cl.AddFilter(true, model.Filter{Url: "bar", Enabled: true})
 		if err != nil {
 			t.Errorf("AddFilter(bar) error = %v", err)
+		}
+	})
+	t.Run("should disable an added Filter that is disabled", func(t *testing.T) {
+		var got []string
+		ts := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Errorf("ReadAll() error = %v", err)
+			}
+			got = append(got, r.URL.Path+" "+string(body))
+		}))
+		defer ts.Close()
+		cl, err := client.New(types.AdGuardInstance{URL: ts.URL}, 0)
+		if err != nil {
+			t.Fatalf("New() error = %v", err)
+		}
+		if err := cl.AddFilter(false, model.Filter{Name: "foo", Url: "bar"}); err != nil {
+			t.Errorf("AddFilter() error = %v", err)
+		}
+		want := []string{
+			`/control/filtering/add_url {"name":"foo","url":"bar","whitelist":false}`,
+			`/control/filtering/set_url {"data":{"enabled":false,"name":"foo","url":"bar"},"url":"bar","whitelist":false}`,
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("requests = %q, want %q", got, want)
 		}
 	})
 	t.Run("should update Filters", func(t *testing.T) {
