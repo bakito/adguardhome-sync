@@ -295,7 +295,14 @@ func (cl *client) Filtering() (*model.FilterStatus, error) {
 func (cl *client) AddFilter(whitelist bool, f model.Filter) error {
 	cl.log.With("url", f.Url, "whitelist", whitelist, "enabled", f.Enabled).Info("Add filter")
 	ff := &model.AddUrlRequest{Name: new(f.Name), Url: new(f.Url), Whitelist: new(whitelist)}
-	return cl.doPost(cl.client.R().EnableTrace().SetBody(ff), "/filtering/add_url")
+	if err := cl.doPost(cl.client.R().EnableTrace().SetBody(ff), "/filtering/add_url"); err != nil {
+		return err
+	}
+	if !f.Enabled {
+		// AdGuard Home always enables a filter added by add_url.
+		return cl.UpdateFilter(whitelist, f)
+	}
+	return nil
 }
 
 func (cl *client) DeleteFilter(whitelist bool, f model.Filter) error {
