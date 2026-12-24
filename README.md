@@ -67,6 +67,32 @@ gh attestation verify adguardhome-sync_<version>_linux_amd64.tar.gz --repo bakit
 gh attestation verify oci://ghcr.io/bakito/adguardhome-sync:<version> --repo bakito/adguardhome-sync
 ```
 
+###🦠 VirusTotal report for Windows binaries 🔎
+
+The Windows binaries of every release are scanned with [VirusTotal](https://www.virustotal.com/), and the release
+notes link to the report of each binary. From time to time a few of the 70+ scan engines flag a binary as
+malicious. In most cases these are false positives:
+
+- **Heuristics and machine learning instead of signatures**: The detections usually have generic names like
+  `Trojan.Generic`, `Wacatac` or `AI.DetectMalware`. They come from a statistical guess about the file, not from a
+  match with known malware.
+- **Go binaries look unusual**: A Go program is one large, statically linked executable that contains the Go runtime
+  and its own network and TLS stack. This layout differs from typical C/C++ programs. As a lot of malware is written
+  in Go as well, some engines have learned to distrust Go binaries in general.
+- **Stripped binaries**: The release binaries are built without symbol and debug information (`-s -w`) to keep them
+  small. Scan engines can read this as an attempt to hide something.
+- **No Authenticode signature and no reputation**: The Windows binaries are not signed with a Windows code-signing
+  certificate, and every release produces new files with new hashes that no engine has seen before. Reputation-based
+  engines rate such unknown files as suspicious.
+- **What the application does**: adguardhome-sync opens connections to other hosts, sends credentials and runs an
+  HTTP server. Behavioral heuristics can match this with the pattern of a bot or a backdoor.
+
+The Windows binaries are intentionally not compressed with UPX, as packed executables trigger even more detections.
+
+A finding by one or a few lesser-known engines, while the major vendors report the file as clean, is a strong sign of
+a false positive. If you are in doubt, [verify the release artifacts](#verify-release-artifacts) to make sure the file
+was built by this repository's GitHub Actions workflow, or build the binary from source.
+
 ## Prerequisites
 
 Both the origin instance and replica(s) must be initially set up with AdguardHome via the AdguardHome installation
