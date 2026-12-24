@@ -20,7 +20,7 @@ func validateSchema(cfgFile string) error {
 	// ignore if file not exists
 	if _, err := os.Stat(cfgFile); err != nil {
 		// Config file does not exist or is not readable - ignore it
-		//nolint:nilerr
+		//nolint:nilerr // a missing or unreadable config file is intentionally not an error
 		return nil
 	}
 	// Load YAML file

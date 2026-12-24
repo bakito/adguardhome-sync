@@ -2,6 +2,7 @@
 version: '2'
 linters:
   enable:
+    - asasalint
     - asciicheck
     - bidichk
     - bodyclose
@@ -13,6 +14,7 @@ linters:
     - dogsled
     - dupword
     - durationcheck
+    - embeddedstructfieldcheck
     - err113
     - errname
     - errorlint
@@ -23,21 +25,23 @@ linters:
     - gochecksumtype
     - gocritic
     - godot
-    - gomodguard_v2
     - goprintffuncname
     - gosmopolitan
     - grouper
     - iface
-    - importas
     - inamedparam
     - interfacebloat
     - intrange
+    - iotamixing
     - loggercheck
     - makezero
     - mirror
     - misspell
+    - modernize
+    - musttag
     - nilerr
     - nilnesserr
+    - nilnil
     - noctx
     - nolintlint
     - nosprintfhostport
@@ -46,6 +50,7 @@ linters:
     - promlinter
     - protogetter
     - reassign
+    - recvcheck
     - revive
     - rowserrcheck
     - sloglint
@@ -63,45 +68,9 @@ linters:
     - wastedassign
     - whitespace
     - zerologlint
-  disable:
-    - asasalint
-    - contextcheck
-    - cyclop
-    - dupl
-    - errchkjson
-    - exhaustive
-    - exhaustruct
-    - forbidigo
-    - funlen
-    - ginkgolinter
-    - gochecknoglobals
-    - gochecknoinits
-    - gocognit
-    - goconst
-    - gocyclo
-    - godox
-    - goheader
-    - gomoddirectives
-    - gosec
-    - ireturn
-    - lll
-    - maintidx
-    - musttag
-    - nakedret
-    - nestif
-    - nilnil
-    - nlreturn
-    - nonamedreturns
-    - paralleltest
-    - prealloc
-    - recvcheck
-    - tagliatelle
-    - testpackage
-    - tparallel
-    - varnamelen
-    - wrapcheck
-    - wsl
   settings:
+    decorder:
+      disable-init-func-first-check: false
     depguard:
       rules:
         no_third_party_test_libraries:
@@ -123,6 +92,8 @@ linters:
         - rangeValCopy
         - unnamedResult
         - whyNoLint
+    grouper:
+      import-require-single-import: true
     govet:
       enable-all: true
       disable:
@@ -130,6 +101,9 @@ linters:
         - shadow
     misspell:
       locale: US
+    nolintlint:
+      require-specific: true
+      require-explanation: true
     revive:
       enable-all-rules: true
       rules:
@@ -141,10 +115,6 @@ linters:
           disabled: true
         - name: deep-exit
           disabled: true
-        - name: dot-imports
-          disabled: false
-          severity: warning
-          exclude: [""]
         - name: enforce-switch-style
           disabled: true
         - name: exported
@@ -171,7 +141,7 @@ linters:
         - name: unhandled-error
           arguments:
             - '^fmt\.(Fp|P)?rint(f|ln)?$'
-            - '^(bytes\.Buffer|string\.Writer|strings\.Builder)\.Write(Byte|Rune|String)?$'
+            - '^(bytes\.Buffer|strings\.Builder)\.Write(Byte|Rune|String)?$'
         - name: var-naming
           disabled: true
         - name: struct-tag
@@ -193,20 +163,15 @@ linters:
           - err113
         text: do not define dynamic errors, use wrapped static errors instead
       - linters:
-          - forbidigo
-        path: ^internal/cmds/
-      - linters:
-          - forbidigo
-        path: assets/scripts/generate-commit.go
-      - linters:
           - forcetypeassert
         path: _test\.go$
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
 formatters:
   enable:
     - gci
-    - gofmt
     - gofumpt
-    - goimports
     - golines
   settings:
     gci:
@@ -217,8 +182,6 @@ formatters:
         - prefix(github.com/bakito)
         - blank
         - dot
-    gofmt:
-      simplify: true
     golines:
       max-len: 128
       tab-len: 4

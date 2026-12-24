@@ -61,11 +61,11 @@ type TLS struct {
 	KeyName  string `docs:"API TLS key file name"         env:"API_TLS_KEY_NAME"  json:"keyName,omitempty"  yaml:"keyName,omitempty"`
 }
 
-func (t TLS) Enabled() bool {
+func (t *TLS) Enabled() bool {
 	return strings.TrimSpace(t.CertDir) != ""
 }
 
-func (t TLS) Certs() (cert, key string) {
+func (t *TLS) Certs() (cert, key string) {
 	cert = filepath.Join(t.CertDir, defaultIfEmpty(t.CertName, "tls.crt"))
 	key = filepath.Join(t.CertDir, defaultIfEmpty(t.KeyName, "tls.key"))
 	return cert, key
@@ -195,8 +195,9 @@ type AdGuardInstance struct {
 // Replica AdguardHome replica instance
 // +k8s:deepcopy-gen=true
 type Replica struct {
-	AdGuardInstance `json:",inline"                        yaml:",inline"`
-	Features        *Features `docs:"Feature flags for this replica" json:"features,omitempty" yaml:"features,omitempty"`
+	AdGuardInstance `json:",inline" yaml:",inline"`
+
+	Features *Features `docs:"Feature flags for this replica" json:"features,omitempty" yaml:"features,omitempty"`
 }
 
 // Instance converts Replica to AdGuardInstance.

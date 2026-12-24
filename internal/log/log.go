@@ -18,17 +18,17 @@ var (
 	logs       []string
 )
 
-// GetLogger returns a named logger.
-func GetLogger(name string) *zap.SugaredLogger {
-	return rootLogger.Named(name).Sugar()
-}
-
 func init() {
 	logger, err := initRootLogger()
 	if err != nil {
 		panic(err)
 	}
 	rootLogger = logger
+}
+
+// GetLogger returns a named logger.
+func GetLogger(name string) *zap.SugaredLogger {
+	return rootLogger.Named(name).Sugar()
 }
 
 func initRootLogger() (*zap.Logger, error) {
@@ -69,6 +69,7 @@ func initRootLogger() (*zap.Logger, error) {
 
 type logList struct {
 	zapcore.LevelEnabler
+
 	enc zapcore.Encoder
 }
 
