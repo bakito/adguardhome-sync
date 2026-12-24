@@ -56,3 +56,10 @@ YAML, TLS verification settings).
 Vulnerabilities in **AdGuard Home itself** (the upstream project) should
 be reported to the [AdGuardTeam/AdGuardHome](https://github.com/AdguardTeam/AdGuardHome)
 repository, not here.
+
+**Antivirus or VirusTotal detections** of the Windows release binaries are in
+most cases false positives and are not a vulnerability in adguardhome-sync.
+See [VirusTotal report for Windows binaries](https://github.com/bakito/adguardhome-sync#-virustotal-report-for-windows-binaries-)
+in the README for the reasons and for how to verify a release artifact. If
+you still believe a release artifact was tampered with, report it privately
+as described above.
