@@ -107,7 +107,7 @@ func New(config types.AdGuardInstance, timeout time.Duration) (Client, error) {
 
 // Client AdguardHome API client interface.
 //
-//nolint:interfacebloat
+//nolint:interfacebloat // the client intentionally mirrors the full AdGuardHome API surface
 type Client interface {
 	Host() string
 	Status() (*model.ServerStatus, error)
