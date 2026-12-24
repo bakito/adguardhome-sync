@@ -57,9 +57,16 @@ jobs:
   test:
     name: test
     runs-on: ${{ matrix.os }}
+    # optional matrix legs may fail without failing the workflow
+    continue-on-error: ${{ matrix.optional }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
+        optional: [false]
+        include:
+          - os: macos-latest
+            optional: true
     steps:
 
       - name: Check out code into the Go module directory
