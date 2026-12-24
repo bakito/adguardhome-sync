@@ -1,0 +1,72 @@
+name: Go macOS
+
+# Optional macOS test run. It lives in its own workflow so that it never holds up or fails the 'Go' workflow:
+# - a test failure does not fail the run (continue-on-error)
+# - if no macOS runner picks up the job in time, the watchdog cancels the run instead of leaving it queued
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TEST_JOB_NAME: test (macos-latest)
+
+jobs:
+  test:
+    name: test (macos-latest) # keep in sync with TEST_JOB_NAME
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+
+      - name: Check out code into the Go module directory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: "go.mod"
+
+      - name: Model
+        run: make model
+
+      - name: Test
+        run: make test-ci
+
+  queue-watchdog:
+    name: macos runner watchdog
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write # cancel this workflow run
+    steps:
+      - name: Cancel the run if no macOS runner becomes available
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          MAX_WAIT_MINUTES: 10
+        run: |
+          deadline=$(( $(date +%s) + MAX_WAIT_MINUTES * 60 ))
+          while [ "$(date +%s)" -lt "${deadline}" ]; do
+            status=$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs" \
+              --jq ".jobs[] | select(.name == \"${TEST_JOB_NAME}\") | .status" || true)
+            echo "${TEST_JOB_NAME}: ${status:-unknown}"
+            if [ "${status}" = "in_progress" ] || [ "${status}" = "completed" ]; then
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::warning::No macOS runner picked up '${TEST_JOB_NAME}' within ${MAX_WAIT_MINUTES} minutes, cancelling the run."
+          gh run cancel "${RUN_ID}" || echo "::warning::Could not cancel the run (read-only token?)."
