@@ -1,7 +1,7 @@
 ARG BASE_IMAGE=scratch
 
 # Multi-stage build with explicit platform specification
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
 
 ARG VERSION=main
 ARG TARGETOS=linux
