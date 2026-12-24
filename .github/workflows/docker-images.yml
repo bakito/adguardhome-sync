@@ -29,6 +29,8 @@ permissions:
 
 jobs:
   images:
+    # stable name for the required status check: must not contain the base image version or digest
+    name: images (${{ matrix.build.name }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,9 +41,12 @@ jobs:
     strategy:
       matrix:
         build:
-          - fromImage: scratch
+          - name: scratch
+            fromImage: scratch
             tagPrefix: ""
-          - fromImage: alpine:latest
+          # version and digest are updated by renovate (see customManagers in renovate.json)
+          - name: alpine
+            fromImage: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
             tagPrefix: "alpine-"
     steps:
       - name: Get current date
