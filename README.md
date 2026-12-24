@@ -67,7 +67,7 @@ gh attestation verify adguardhome-sync_<version>_linux_amd64.tar.gz --repo bakit
 gh attestation verify oci://ghcr.io/bakito/adguardhome-sync:<version> --repo bakito/adguardhome-sync
 ```
 
-###🦠 VirusTotal report for Windows binaries 🔎
+### 🦠 VirusTotal report for Windows binaries 🔎
 
 The Windows binaries of every release are scanned with [VirusTotal](https://www.virustotal.com/), and the release
 notes link to the report of each binary. From time to time a few of the 70+ scan engines flag a binary as
