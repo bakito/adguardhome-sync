@@ -40,9 +40,23 @@ func (c *DhcpStatus) CleanAndEquals(o *DhcpStatus) bool {
 	return c.Equals(o)
 }
 
-// Equals dhcp server config equal check.
+// ServerConfig returns the settings accepted by /dhcp/set_config.
+// Dynamic leases are runtime state and static leases are synced separately.
+func (c *DhcpStatus) ServerConfig() *DhcpConfig {
+	if c == nil {
+		return nil
+	}
+	return &DhcpConfig{
+		Enabled:       &c.Enabled,
+		InterfaceName: &c.InterfaceName,
+		V4:            &c.V4,
+		V6:            &c.V6,
+	}
+}
+
+// Equals compares the DHCP server settings.
 func (c *DhcpStatus) Equals(o *DhcpStatus) bool {
-	return utils.JSONEquals(c, o)
+	return utils.JSONEquals(c.ServerConfig(), o.ServerConfig())
 }
 
 func (c *DhcpStatus) HasConfig() bool {

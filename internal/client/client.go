@@ -467,7 +467,7 @@ func (cl *client) DhcpConfig() (*model.DhcpStatus, error) {
 
 func (cl *client) SetDhcpConfig(config *model.DhcpStatus) error {
 	cl.log.Info("Set dhcp server config")
-	return cl.doPost(cl.client.R().EnableTrace().SetBody(config), "/dhcp/set_config")
+	return cl.doPost(cl.client.R().EnableTrace().SetBody(config.ServerConfig()), "/dhcp/set_config")
 }
 
 func (cl *client) AddDHCPStaticLease(l model.DhcpStaticLease) error {
