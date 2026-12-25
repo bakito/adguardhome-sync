@@ -49,14 +49,13 @@ func Sync(cfg *types.Config) error {
 	// Set up file watcher if configured
 	var fileWatch *FileWatcher
 	if cfg.SyncTriggerFile != "" {
-		fw, err := NewFileWatcher(cfg.SyncTriggerFile, time.Second, func() {
-			w.sync()
-		})
+		fw, err := NewFileWatcher(cfg.SyncTriggerFile, time.Second, w.sync)
 		if err != nil {
 			l.With("error", err).Error("Error creating file watcher")
 			return err
 		}
 		fileWatch = fw
+		defer fw.Stop()
 		l.With("file", cfg.SyncTriggerFile).Info("File watcher configured")
 	}
 
@@ -79,27 +78,9 @@ func Sync(cfg *types.Config) error {
 		cl.Info("Setup cronjob")
 		if cfg.API.Port != 0 {
 			w.cron.Start()
-			if fileWatch != nil {
-				go func() {
-					if err := fileWatch.Start(); err != nil {
-						l.With("error", err).Error("File watcher error")
-					}
-				}()
-			}
-		} else {
-			runOnStartAsync(cfg, w)
-			if fileWatch != nil {
-				// Run file watcher in a goroutine, block on cron
-				go func() {
-					if err := fileWatch.Start(); err != nil {
-						l.With("error", err).Error("File watcher error")
-					}
-				}()
-			}
-			w.cron.Run()
 		}
 	}
-	if cfg.API.Port != 0 {
+	if cfg.API.Port != 0 || w.cron != nil {
 		runOnStartAsync(cfg, w)
 		if fileWatch != nil {
 			go func() {
@@ -108,15 +89,14 @@ func Sync(cfg *types.Config) error {
 				}
 			}()
 		}
-		w.listenAndServe()
+		if cfg.API.Port != 0 {
+			w.listenAndServe()
+		} else {
+			w.cron.Run()
+		}
 	} else if cfg.RunOnStart {
 		l.Info("Running sync on startup")
 		w.sync()
-	}
-
-	// Clean up file watcher on exit
-	if fileWatch != nil {
-		fileWatch.Stop()
 	}
 
 	return nil
