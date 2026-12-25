@@ -1,6 +1,8 @@
 package log
 
 import (
+	"strconv"
+	"sync"
 	"testing"
 
 	"go.uber.org/zap"
@@ -99,12 +101,13 @@ func TestLogListWrite(t *testing.T) {
 				LevelEnabler: zapcore.DebugLevel,
 				enc:          zapcore.NewConsoleEncoder(zap.NewProductionEncoderConfig()),
 			}
-			logs = nil
+			Clear()
+			t.Cleanup(Clear)
 			err := ll.Write(zapcore.Entry{Message: "test"}, tt.fields)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("Write() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if len(logs) == 0 || logs[0] == "" {
+			if logs := Logs(); len(logs) == 0 || logs[0] == "" {
 				t.Error("Write() did not append logs")
 			}
 		})
@@ -128,20 +131,74 @@ func TestGetLogger(t *testing.T) {
 	}
 }
 
+func newHistoryLogger(t *testing.T) *zap.Logger {
+	t.Helper()
+	Clear()
+	t.Cleanup(Clear)
+	return zap.New(&logList{
+		LevelEnabler: zapcore.InfoLevel,
+		enc:          zapcore.NewConsoleEncoder(zapcore.EncoderConfig{MessageKey: "msg"}),
+	})
+}
+
 func TestLogs(t *testing.T) {
-	logs = []string{"log1", "log2"}
-	retrieved := Logs()
-	if len(retrieved) != 2 {
-		t.Errorf("Logs() = %v, want %v", len(retrieved), 2)
+	logger := newHistoryLogger(t)
+	for i := range logHistorySize + 1 {
+		logger.Info(strconv.Itoa(i))
+	}
+
+	entries := Logs()
+	if len(entries) != logHistorySize {
+		t.Fatalf("got %d entries, want %d", len(entries), logHistorySize)
+	}
+	for i, entry := range entries {
+		if want := strconv.Itoa(i+1) + "\n"; entry != want {
+			t.Errorf("entry %d = %q, want %q", i, entry, want)
+		}
+	}
+	entries[0] = "changed"
+	if Logs()[0] == "changed" {
+		t.Error("modifying a snapshot changed the shared log history")
 	}
 }
 
 func TestClear(t *testing.T) {
-	logs = []string{"log1", "log2"}
+	newHistoryLogger(t).Info("entry")
 	Clear()
-	if len(logs) != 0 {
+	if logs := Logs(); len(logs) != 0 {
 		t.Errorf("Clear() left logs with length %d", len(logs))
 	}
+}
+
+func TestLogHistoryConcurrentAccess(t *testing.T) {
+	logger := newHistoryLogger(t)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	const writers = 2
+	for i := range writers {
+		writer := logger.With(zap.Int("writer", i))
+		writer.Info("ready")
+		wg.Go(func() {
+			<-start
+			for range logHistorySize {
+				writer.Info("entry")
+			}
+		})
+	}
+	if n := len(Logs()); n != writers {
+		t.Errorf("got %d entries from %d writers before starting", n, writers)
+	}
+	wg.Go(func() {
+		<-start
+		for range logHistorySize {
+			if n := len(Logs()); n > logHistorySize {
+				t.Errorf("got %d entries, limit is %d", n, logHistorySize)
+			}
+			Clear()
+		}
+	})
+	close(start)
+	wg.Wait()
 }
 
 func TestInit(t *testing.T) {
