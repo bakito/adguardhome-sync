@@ -3,9 +3,14 @@ package sync
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/fsnotify/fsnotify"
+	"go.uber.org/zap"
 )
 
 func TestNewFileWatcher(t *testing.T) {
@@ -182,4 +187,105 @@ func TestFileWatcher_StopIdempotent(t *testing.T) {
 	// Stop twice should not panic
 	fw.Stop()
 	fw.Stop()
+}
+
+func TestFileWatcher_ConcurrentStop(t *testing.T) {
+	fw, err := NewFileWatcher(t.TempDir(), time.Second, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for range 10 {
+		wg.Go(func() {
+			<-start
+			fw.Stop()
+		})
+	}
+	close(start)
+	wg.Wait()
+}
+
+// Drive the event loop with synthetic events so the debounce clock is deterministic.
+func newTestFileWatcher(onChange func()) *FileWatcher {
+	fw := &FileWatcher{
+		watcher:  &fsnotify.Watcher{Events: make(chan fsnotify.Event)},
+		path:     "trigger",
+		debounce: time.Second,
+		onChange: onChange,
+		stopped:  make(chan struct{}),
+		l:        zap.NewNop().Sugar(),
+	}
+	go fw.watch(fw.path, "", "")
+	return fw
+}
+
+func TestFileWatcher_StopCancelsDebounce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		fw := newTestFileWatcher(func() { calls++ })
+		fw.watcher.Events <- fsnotify.Event{Name: fw.path, Op: fsnotify.Write}
+		synctest.Sleep(fw.debounce / 2)
+		close(fw.stopped)
+		synctest.Sleep(fw.debounce)
+		if calls != 0 {
+			t.Errorf("callback count after stopping = %d, want 0", calls)
+		}
+	})
+}
+
+func TestFileWatcher_ChangesDuringCallback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		release := make(chan struct{})
+		fw := newTestFileWatcher(func() {
+			calls++
+			<-release
+		})
+		defer close(fw.stopped)
+		event := fsnotify.Event{Name: fw.path, Op: fsnotify.Write}
+		fw.watcher.Events <- event
+		synctest.Sleep(fw.debounce)
+		if calls != 1 {
+			t.Errorf("got %d initial callbacks, want 1", calls)
+		}
+
+		// Let two more debounce periods elapse while the first sync is still running.
+		for range 2 {
+			fw.watcher.Events <- event
+			synctest.Sleep(fw.debounce)
+		}
+		if calls != 1 {
+			t.Errorf("callback count before releasing the first sync = %d, want 1", calls)
+		}
+		close(release)
+		synctest.Wait()
+		if calls != 2 {
+			t.Errorf("got %d callbacks in total, want 2", calls)
+		}
+	})
+}
+
+func TestFileWatcher_StopDuringCallback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		release := make(chan struct{})
+		fw := newTestFileWatcher(func() {
+			calls++
+			<-release
+		})
+		event := fsnotify.Event{Name: fw.path, Op: fsnotify.Write}
+		fw.watcher.Events <- event
+		synctest.Sleep(fw.debounce)
+		fw.watcher.Events <- event
+		synctest.Sleep(fw.debounce)
+
+		close(fw.stopped)
+		close(release)
+		synctest.Sleep(fw.debounce)
+		if calls != 1 {
+			t.Errorf("callback count after stopping during the first sync = %d, want 1", calls)
+		}
+	})
 }
