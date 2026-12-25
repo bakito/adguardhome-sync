@@ -44,51 +44,28 @@ func TestFileWatcher_NotFound(t *testing.T) {
 }
 
 func TestFileWatcher_Debounce(t *testing.T) {
-	tmpFile := filepath.Join(t.TempDir(), "test.txt")
-	if err := os.WriteFile(tmpFile, []byte("test"), 0o644); err != nil {
-		t.Fatalf("failed to create temp file: %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		fw := newTestFileWatcher(func() { calls.Add(1) })
+		defer close(fw.stopped)
 
-	var count atomic.Int32
-	debounce := 100 * time.Millisecond
-	fw, err := NewFileWatcher(tmpFile, debounce, func() {
-		count.Add(1)
-	})
-	if err != nil {
-		t.Fatalf("NewFileWatcher failed: %v", err)
-	}
-
-	// Start the watcher in a goroutine
-	done := make(chan error, 1)
-	go func() {
-		done <- fw.Start()
-	}()
-
-	// Give the watcher time to start
-	time.Sleep(50 * time.Millisecond)
-
-	// Write to the file multiple times in quick succession
-	for range 5 {
-		if err := os.WriteFile(tmpFile, []byte("test"), 0o644); err != nil {
-			t.Fatalf("failed to write file: %v", err)
+		// Each write arrives just before the previous deadline.
+		for range 5 {
+			fw.watcher.Events <- fsnotify.Event{Name: fw.path, Op: fsnotify.Write}
+			synctest.Sleep(fw.debounce - time.Nanosecond)
+			if got := calls.Load(); got != 0 {
+				t.Fatal("callback fired before the last change settled")
+			}
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
-
-	// Wait for debounce period plus buffer
-	time.Sleep(debounce + 200*time.Millisecond)
-
-	// Stop the watcher
-	fw.Stop()
-	if err := <-done; err != nil {
-		t.Fatalf("file watcher error: %v", err)
-	}
-
-	// The callback should have been called only once due to debounce
-	c := count.Load()
-	if c != 1 {
-		t.Errorf("expected 1 callback invocation due to debounce, got %d", c)
-	}
+		synctest.Sleep(time.Nanosecond)
+		if got := calls.Load(); got != 1 {
+			t.Fatalf("got %d callbacks at the final deadline, want 1", got)
+		}
+		synctest.Sleep(fw.debounce)
+		if got := calls.Load(); got != 1 {
+			t.Errorf("got %d callbacks for a single burst, want 1", got)
+		}
+	})
 }
 
 func TestFileWatcher_MultipleChanges(t *testing.T) {
@@ -223,32 +200,32 @@ func newTestFileWatcher(onChange func()) *FileWatcher {
 
 func TestFileWatcher_StopCancelsDebounce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		calls := 0
-		fw := newTestFileWatcher(func() { calls++ })
+		var calls atomic.Int32
+		fw := newTestFileWatcher(func() { calls.Add(1) })
 		fw.watcher.Events <- fsnotify.Event{Name: fw.path, Op: fsnotify.Write}
 		synctest.Sleep(fw.debounce / 2)
 		close(fw.stopped)
 		synctest.Sleep(fw.debounce)
-		if calls != 0 {
-			t.Errorf("callback count after stopping = %d, want 0", calls)
+		if got := calls.Load(); got != 0 {
+			t.Errorf("callback count after stopping = %d, want 0", got)
 		}
 	})
 }
 
 func TestFileWatcher_ChangesDuringCallback(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		calls := 0
+		var calls atomic.Int32
 		release := make(chan struct{})
 		fw := newTestFileWatcher(func() {
-			calls++
+			calls.Add(1)
 			<-release
 		})
 		defer close(fw.stopped)
 		event := fsnotify.Event{Name: fw.path, Op: fsnotify.Write}
 		fw.watcher.Events <- event
 		synctest.Sleep(fw.debounce)
-		if calls != 1 {
-			t.Errorf("got %d initial callbacks, want 1", calls)
+		if got := calls.Load(); got != 1 {
+			t.Errorf("got %d initial callbacks, want 1", got)
 		}
 
 		// Let two more debounce periods elapse while the first sync is still running.
@@ -256,23 +233,23 @@ func TestFileWatcher_ChangesDuringCallback(t *testing.T) {
 			fw.watcher.Events <- event
 			synctest.Sleep(fw.debounce)
 		}
-		if calls != 1 {
-			t.Errorf("callback count before releasing the first sync = %d, want 1", calls)
+		if got := calls.Load(); got != 1 {
+			t.Errorf("callback count before releasing the first sync = %d, want 1", got)
 		}
 		close(release)
 		synctest.Wait()
-		if calls != 2 {
-			t.Errorf("got %d callbacks in total, want 2", calls)
+		if got := calls.Load(); got != 2 {
+			t.Errorf("got %d callbacks in total, want 2", got)
 		}
 	})
 }
 
 func TestFileWatcher_StopDuringCallback(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		calls := 0
+		var calls atomic.Int32
 		release := make(chan struct{})
 		fw := newTestFileWatcher(func() {
-			calls++
+			calls.Add(1)
 			<-release
 		})
 		event := fsnotify.Event{Name: fw.path, Op: fsnotify.Write}
@@ -284,8 +261,8 @@ func TestFileWatcher_StopDuringCallback(t *testing.T) {
 		close(fw.stopped)
 		close(release)
 		synctest.Sleep(fw.debounce)
-		if calls != 1 {
-			t.Errorf("callback count after stopping during the first sync = %d, want 1", calls)
+		if got := calls.Load(); got != 1 {
+			t.Errorf("callback count after stopping during the first sync = %d, want 1", got)
 		}
 	})
 }
