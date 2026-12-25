@@ -2,6 +2,8 @@ package log
 
 import (
 	"os"
+	"slices"
+	"sync"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -15,7 +17,11 @@ const (
 
 var (
 	rootLogger *zap.Logger
-	logs       []string
+	// All cores, including those created by With, share the same history.
+	history struct {
+		mu      sync.Mutex
+		entries []string
+	}
 )
 
 func init() {
@@ -98,10 +104,14 @@ func (l *logList) Write(ent zapcore.Entry, fields []zapcore.Field) error {
 	if err != nil {
 		return err
 	}
-	logs = append(logs, buf.String())
+	line := buf.String()
+	buf.Free()
 
-	if len(logs) > logHistorySize {
-		logs = logs[len(logs)-logHistorySize:]
+	history.mu.Lock()
+	defer history.mu.Unlock()
+	history.entries = append(history.entries, line)
+	if len(history.entries) > logHistorySize {
+		history.entries = history.entries[1:]
 	}
 	return nil
 }
@@ -110,14 +120,18 @@ func (*logList) Sync() error {
 	return nil
 }
 
-// Logs get the current logs.
+// Logs returns a snapshot of the most recent entries, oldest first.
 func Logs() []string {
-	return logs
+	history.mu.Lock()
+	defer history.mu.Unlock()
+	return slices.Clone(history.entries)
 }
 
-// Clear  the current logs.
+// Clear removes all entries from the history.
 func Clear() {
-	logs = nil
+	history.mu.Lock()
+	defer history.mu.Unlock()
+	history.entries = nil
 }
 
 func addFields(enc zapcore.ObjectEncoder, fields []zapcore.Field) {
