@@ -101,7 +101,10 @@ wizard.
 
 ## Config via environment variables
 
-For Replicas replace `#` with the index number for the replica. E.g.: `REPLICA#_URL` -> `REPLICA1_URL`
+Replace `#` with the replica number, starting at 1. Numbers can have gaps.
+If you set any `REPLICA#_URL` variables, only those replicas are selected for sync.
+For example, `REPLICA3_URL` uses `REPLICA3_*` settings and inherits defaults from the third YAML replica, if present.
+Without numbered URLs, overrides apply to the configured replicas by position.
 <!-- env-doc-start -->
 | Name                                                         | Type   | Description                                                                                          |
 | :----------------------------------------------------------- | ------ | :--------------------------------------------------------------------------------------------------- |
