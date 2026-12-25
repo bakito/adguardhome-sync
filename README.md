@@ -705,12 +705,12 @@ adguardhome-sync healthcheck
 
 **`GET /readyz`** | **`HEAD /readyz`** (alias: `/readiness`)
 
-Readiness check endpoint to verify that origin and all replica instances are reachable and in sync.
+Check the current status of the origin and replicas. During a sync, only the origin needs to be reachable.
 
 - **Authentication**: Not required
 - **Response**:
-  - `200 OK` - Origin and all replicas are in "success" of "info"
-  - `503 Service Unavailable` - Origin or any replica is not in status "success" or "info"
+  - `200 OK` - The origin reports `success` and every replica reports `success` or `info`.
+  - `503 Service Unavailable` - The origin check failed or a replica reports `warning` or `danger`.
 
 ```bash
 curl http://localhost:5000/readyz
@@ -726,10 +726,11 @@ adguardhome-sync healthcheck --ready
 
 **`POST /api/v1/sync`**
 
-Trigger a manual synchronization across all configured instances.
+Trigger a manual synchronization across all configured instances. Only one sync runs at a time.
+If a sync is already running, the worker skips additional triggers from the API, cron, startup or the file watcher.
 
 - **Authentication**: Required (if configured)
-- **Response**: `200 OK` - Sync initiated successfully
+- The API returns `200 OK` even when it skips an overlapping request.
 
 ```bash
 curl -X POST http://localhost:5000/api/v1/sync
@@ -739,7 +740,9 @@ curl -X POST http://localhost:5000/api/v1/sync
 
 **`GET /api/v1/status`**
 
-Get the current synchronization and replica status.
+Get the current synchronization and replica status. After checking all instances, the worker reads `syncRunning` once.
+When it is `true`, all replicas report `info`. When it is `false`, each replica reports its own check result.
+The origin always reports its own check result.
 
 - **Authentication**: Required (if configured)
 - **Response** (`200 OK`):
