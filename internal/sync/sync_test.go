@@ -253,6 +253,25 @@ func TestSync(t *testing.T) {
 					t.Errorf("actionClientSettings() error = %v, want nil", err)
 				}
 			})
+			t.Run("should release client IDs before reusing them", func(t *testing.T) {
+				env := newTestEnv(t)
+				retired := model.Client{Name: new("desktop"), Ids: &[]string{"192.0.2.11"}}
+				laptop := model.Client{Name: new("laptop"), Ids: &[]string{"192.0.2.10"}}
+				moved := model.Client{Name: laptop.Name, Ids: retired.Ids}
+				printer := model.Client{Name: new("printer"), Ids: laptop.Ids}
+
+				replica := &model.Clients{Clients: &model.ClientsArray{retired, laptop}}
+				env.ac.origin.clients = &model.Clients{Clients: &model.ClientsArray{moved, printer}}
+				env.cl.EXPECT().Clients().Return(replica, nil)
+				gm.InOrder(
+					env.cl.EXPECT().DeleteClient(&retired),
+					env.cl.EXPECT().UpdateClient(&moved),
+					env.cl.EXPECT().AddClient(&printer),
+				)
+				if err := actionClientSettings(env.ac); err != nil {
+					t.Errorf("actionClientSettings() error = %v, want nil", err)
+				}
+			})
 			t.Run("should return error when error on Clients()", func(t *testing.T) {
 				env := newTestEnv(t)
 				env.cl.EXPECT().Clients().Return(nil, env.te)
