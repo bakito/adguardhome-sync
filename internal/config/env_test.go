@@ -74,12 +74,24 @@ func TestEnrichReplicasFromEnv_MatchingFileDefaults(t *testing.T) {
 }
 
 func TestGet_InvalidNumberedReplicaWithTimeout(t *testing.T) {
-	t.Setenv("REPLICA1_URL", "https://one.example")
-	t.Setenv("REPLICA1_FEATURES_THEME", "invalid")
 	t.Setenv("HTTP_CLIENT_TIMEOUT", "30s")
 
-	_, err := Get(filepath.Join(t.TempDir(), "config.yaml"), nil)
-	if err == nil || !strings.Contains(err.Error(), "Theme") {
-		t.Fatalf("expected a theme parse error, got %v", err)
-	}
+	t.Run("numbered URL", func(t *testing.T) {
+		t.Setenv("REPLICA1_URL", "https://one.example")
+		t.Setenv("REPLICA1_FEATURES_THEME", "invalid")
+
+		_, err := Get(filepath.Join(t.TempDir(), "config.yaml"), nil)
+		if err == nil || !strings.Contains(err.Error(), "Theme") {
+			t.Fatalf("expected a theme parse error, got %v", err)
+		}
+	})
+
+	t.Run("URL from YAML", func(t *testing.T) {
+		t.Setenv("REPLICA1_DHCP_SERVER_ENABLED", "invalid")
+
+		_, err := Get("../../testdata/config_test_replicas.yaml", nil)
+		if err == nil || !strings.Contains(err.Error(), "DHCPServerEnabled") {
+			t.Fatalf("expected a DHCP server setting parse error, got %v", err)
+		}
+	})
 }
