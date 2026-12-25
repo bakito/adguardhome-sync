@@ -886,6 +886,43 @@ func TestSync(t *testing.T) {
 		})
 
 		t.Run("actionDHCPServerConfig", func(t *testing.T) {
+			t.Run("should ignore dynamic leases but sync the lease duration", func(t *testing.T) {
+				env := newTestEnv(t)
+				v6 := model.DhcpConfigV6{RangeStart: new("2001:db8::10"), LeaseDuration: new(3600)}
+				env.ac.origin.dhcpServerConfig = &model.DhcpStatus{
+					V6:     v6,
+					Leases: []model.DhcpLease{{Ip: "2001:db8::11", Hostname: "laptop"}},
+				}
+				replica := &model.DhcpStatus{V6: v6}
+				env.cl.EXPECT().DhcpConfig().Return(replica, nil).Times(2)
+				if err := actionDHCPServerConfig(env.ac); err != nil {
+					t.Fatalf("actionDHCPServerConfig() error = %v", err)
+				}
+
+				replica.V6.LeaseDuration = new(7200)
+				env.cl.EXPECT().SetDhcpConfig(env.ac.origin.dhcpServerConfig)
+				if err := actionDHCPServerConfig(env.ac); err != nil {
+					t.Errorf("actionDHCPServerConfig() error = %v", err)
+				}
+			})
+			t.Run("should sync static leases separately", func(t *testing.T) {
+				env := newTestEnv(t)
+				v6 := model.DhcpConfigV6{RangeStart: new("2001:db8::10")}
+				lease := model.DhcpStaticLease{Mac: "02:00:00:00:00:01", Ip: "2001:db8::12", Hostname: "printer"}
+				env.ac.origin.dhcpServerConfig = &model.DhcpStatus{
+					V6:           v6,
+					StaticLeases: []model.DhcpStaticLease{lease},
+				}
+				env.cl.EXPECT().DhcpConfig().Return(&model.DhcpStatus{V6: v6}, nil).Times(2)
+				env.cl.EXPECT().AddDHCPStaticLease(lease)
+
+				if err := actionDHCPServerConfig(env.ac); err != nil {
+					t.Fatalf("actionDHCPServerConfig() error = %v", err)
+				}
+				if err := actionDHCPStaticLeases(env.ac); err != nil {
+					t.Errorf("actionDHCPStaticLeases() error = %v", err)
+				}
+			})
 			t.Run("should have no changes", func(t *testing.T) {
 				env := newTestEnv(t)
 				env.ac.origin.dhcpServerConfig = &model.DhcpStatus{
