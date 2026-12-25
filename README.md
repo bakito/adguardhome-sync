@@ -27,6 +27,13 @@ and [Deprecations](https://github.com/bakito/adguardhome-sync/wiki/Deprecations)
 
 By default, all features are enabled. Single features can be disabled in the config.
 
+In a `features.filters` map, omitted options default to `true`. For example, `filters: {userRules: false}` still syncs
+the blacklist and whitelist. To sync only custom rules, use
+`filters: {blacklist: false, whitelist: false, userRules: true}`.
+
+Versions v0.9.1 through v0.10.4 disabled omitted categories in partial filter maps. **Before upgrading**, explicitly
+set any filter categories you want to keep local to `false`.
+
 ### Setup of initial instances
 
 New AdGuardHome replica instances can be automatically installed if enabled via the config autoSetup. During automatic
