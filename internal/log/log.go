@@ -2,6 +2,7 @@ package log
 
 import (
 	"os"
+	"sync"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -16,6 +17,7 @@ const (
 var (
 	rootLogger *zap.Logger
 	logs       []string
+	logsMu     sync.RWMutex
 )
 
 func init() {
@@ -98,6 +100,9 @@ func (l *logList) Write(ent zapcore.Entry, fields []zapcore.Field) error {
 	if err != nil {
 		return err
 	}
+	logsMu.Lock()
+	defer logsMu.Unlock()
+
 	logs = append(logs, buf.String())
 
 	if len(logs) > logHistorySize {
@@ -112,11 +117,17 @@ func (*logList) Sync() error {
 
 // Logs get the current logs.
 func Logs() []string {
-	return logs
+	logsMu.RLock()
+	defer logsMu.RUnlock()
+
+	return append([]string(nil), logs...)
 }
 
 // Clear  the current logs.
 func Clear() {
+	logsMu.Lock()
+	defer logsMu.Unlock()
+
 	logs = nil
 }
 
