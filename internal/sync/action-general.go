@@ -177,18 +177,20 @@ var (
 			}
 		}
 
-		for _, client := range a {
-			if err := ac.client.AddClient(client); err != nil {
-				ac.rl.With("client-name", client.Name, "error", err).Error("error adding client setting")
+		// AdGuard Home rejects duplicate IDs. Update existing clients first
+		// so a new client can use an ID they release.
+		for _, client := range u {
+			if err := ac.client.UpdateClient(client); err != nil {
+				ac.rl.With("client-name", client.Name, "error", err).Error("error updating client setting")
 				if !ac.cfg.ContinueOnError {
 					return err
 				}
 			}
 		}
 
-		for _, client := range u {
-			if err := ac.client.UpdateClient(client); err != nil {
-				ac.rl.With("client-name", client.Name, "error", err).Error("error updating client setting")
+		for _, client := range a {
+			if err := ac.client.AddClient(client); err != nil {
+				ac.rl.With("client-name", client.Name, "error", err).Error("error adding client setting")
 				if !ac.cfg.ContinueOnError {
 					return err
 				}
