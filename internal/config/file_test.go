@@ -33,3 +33,27 @@ func TestConfigFilePathWithEmptyPath(t *testing.T) {
 		t.Errorf("configFilePath('') result = %s, want %s", result, expected)
 	}
 }
+
+func TestDashboardTheme(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	for _, tc := range []struct {
+		yaml string
+		dark bool
+	}{
+		{"api: {port: 8080}", true},
+		{"api: {darkMode: false}", false},
+		{"api: {darkMode: true}", true},
+	} {
+		if err := os.WriteFile(path, []byte(tc.yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg := initialConfig()
+		_, err := readFile(cfg, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.API.DarkMode; got != tc.dark {
+			t.Errorf("%s: dark mode = %t, want %t", tc.yaml, got, tc.dark)
+		}
+	}
+}

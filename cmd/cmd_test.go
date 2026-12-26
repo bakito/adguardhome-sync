@@ -43,6 +43,7 @@ func Test_RunCommand(t *testing.T) {
 		{"runOnStart", "", "true"},
 		{"printConfigOnly", "", "false"},
 		{"api-port", "", "8080"},
+		{"api-dark-mode", "", "true"},
 		{"origin-url", "", ""},
 		{"replica-url", "", ""},
 	}
