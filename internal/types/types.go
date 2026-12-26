@@ -42,7 +42,7 @@ type API struct {
 	Port     int     `docs:"API port (disabled if 0; set to 0 for one-shot mode with empty cron and runOnStart=true)" env:"API_PORT"           json:"port,omitempty"     yaml:"port,omitempty"`
 	Username string  `docs:"API username"                                                                             env:"API_USERNAME"       json:"username,omitempty" yaml:"username,omitempty"`
 	Password string  `docs:"API password"                                                                             env:"API_PASSWORD"       json:"password,omitempty" yaml:"password,omitempty"`
-	DarkMode bool    `docs:"API dark mode"                                                                            env:"API_DARK_MODE"      json:"darkMode,omitempty" yaml:"darkMode,omitempty"`
+	DarkMode bool    `docs:"Dashboard dark mode (enabled by default)"                                                 env:"API_DARK_MODE"      json:"darkMode"           yaml:"darkMode"`
 	Metrics  Metrics `json:"metrics,omitempty"                                                                        yaml:"metrics,omitempty"`
 	TLS      TLS     `json:"tls,omitempty"                                                                            yaml:"tls,omitempty"`
 }

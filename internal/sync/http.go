@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html/template"
 	"net"
 	"net/http"
 	"os"
@@ -19,9 +18,6 @@ import (
 	"github.com/bakito/adguardhome-sync/internal/metrics"
 	"github.com/bakito/adguardhome-sync/internal/sync/static"
 	"github.com/bakito/adguardhome-sync/version"
-
-	// go embed blank import.
-	_ "embed"
 )
 
 func (w *worker) handleSync(c *gin.Context) {
@@ -30,37 +26,12 @@ func (w *worker) handleSync(c *gin.Context) {
 }
 
 func (w *worker) handleRoot(c *gin.Context) {
-	total, dns, blocked, malware, adult := metrics.StatsGraph()
-
 	c.HTML(http.StatusOK, "index.html", map[string]any{
 		"DarkMode":   w.cfg.API.DarkMode,
-		"Metrics":    w.cfg.API.Metrics.Enabled,
 		"Version":    version.Version,
 		"Build":      version.Build,
 		"SyncStatus": w.status(),
-		"Stats": map[string]any{
-			"Labels":            getLast24Hours(),
-			"DNS":               dns,
-			"Blocked":           blocked,
-			"BlockedPercentage": percent(total.NumBlockedFiltering, total.NumDnsQueries),
-			"Malware":           malware,
-			"MalwarePercentage": percent(total.NumReplacedSafebrowsing, total.NumDnsQueries),
-			"Adult":             adult,
-			"AdultPercentage":   percent(total.NumReplacedParental, total.NumDnsQueries),
-			"TotalDNS":          total.NumDnsQueries,
-			"TotalBlocked":      total.NumBlockedFiltering,
-			"TotalMalware":      total.NumReplacedSafebrowsing,
-			"TotalAdult":        total.NumReplacedParental,
-		},
-	},
-	)
-}
-
-func percent(a, b *int) string {
-	if a == nil || b == nil || *b == 0 {
-		return "0.00"
-	}
-	return fmt.Sprintf("%.2f", (float64(*a)*100.0)/float64(*b))
+	})
 }
 
 func (*worker) handleLogs(c *gin.Context) {
@@ -132,7 +103,7 @@ func (w *worker) listenAndServe() {
 	group.GET("/api/v1/logs", w.handleLogs)
 	group.POST("/api/v1/clear-logs", w.handleClearLogs)
 	group.GET("/api/v1/status", w.handleStatus)
-	static.HandleResources(group, w.cfg.API.DarkMode)
+	static.HandleResources(group)
 	group.GET("/", w.handleRoot)
 	if w.cfg.API.Metrics.Enabled {
 		group.GET("/metrics", metrics.Handler())
@@ -147,7 +118,7 @@ func (w *worker) listenAndServe() {
 		ReadHeaderTimeout: 1 * time.Second,
 	}
 
-	r.SetHTMLTemplate(template.Must(template.New("index.html").Parse(static.Index())))
+	r.SetHTMLTemplate(static.Template())
 
 	go func() {
 		var err error
@@ -219,27 +190,4 @@ type replicaStatus struct {
 	Status            Status `json:"status"`
 	Error             string `json:"error,omitempty"`
 	ProtectionEnabled *bool  `json:"protection_enabled"`
-}
-
-func getLast24Hours() []string {
-	var result []string
-	currentTime := time.Now()
-
-	// Loop to get the last 24 hours
-	for i := range 24 {
-		// Calculate the time for the current hour in the loop
-		timeInstance := currentTime.Add(time.Duration(-i) * time.Hour)
-		timeInstance = timeInstance.Truncate(time.Hour)
-
-		// Format the time as "14 Dec 17:00"
-		formattedTime := timeInstance.Format("02 Jan 15:04")
-		result = append(result, formattedTime)
-	}
-
-	// Reverse the slice to get the correct order (from oldest to latest)
-	for i, j := 0, len(result)-1; i < j; i, j = i+1, j-1 {
-		result[i], result[j] = result[j], result[i]
-	}
-
-	return result
 }

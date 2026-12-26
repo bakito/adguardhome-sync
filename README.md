@@ -152,7 +152,7 @@ For Replicas replace `#` with the index number for the replica. E.g.: `REPLICA#_
 | API_PORT (int)                                               | int    | API port (disabled if 0; set to 0 for one-shot mode with empty cron and runOnStart=true)             |
 | API_USERNAME (string)                                        | string | API username                                                                                         |
 | API_PASSWORD (string)                                        | string | API password                                                                                         |
-| API_DARK_MODE (bool)                                         | bool   | API dark mode                                                                                        |
+| API_DARK_MODE (bool)                                         | bool   | Dashboard dark mode (enabled by default)                                                             |
 | API_METRICS_ENABLED (bool)                                   | bool   | Enable metrics                                                                                       |
 | API_METRICS_SCRAPE_INTERVAL (int64)                          | int64  | Interval for metrics scraping                                                                        |
 | API_METRICS_QUERY_LOG_LIMIT (int)                            | int    | Metrics log query limit                                                                              |
@@ -387,7 +387,7 @@ api:
   username:
   # API password (string)
   password:
-  # API dark mode (bool)
+  # Dashboard dark mode (enabled by default) (bool)
   darkMode:
   #  (struct)
   metrics:
@@ -678,7 +678,7 @@ https://localhost:<port>  (if TLS enabled)
 - **Type**: Basic Authentication (optional)
 - **Username**: Configured via `API.Username`
 - **Password**: Configured via `API.Password`
-- **Note**: Authentication is applied to all endpoints except `/livez`, `/readyz`, `/healthz`, `/liveness`, `/readiness`, and the root path `/`
+- **Note**: Authentication covers the dashboard, its assets and the API. Health checks at `/livez`, `/readyz`, `/healthz`, `/liveness` and `/readiness` remain public.
 
 ### Endpoints
 
@@ -808,7 +808,18 @@ curl http://localhost:5000/metrics
 
 **`GET /`**
 
-Serve the web dashboard with DNS statistics, sync status, and metrics (if enabled).
+Open the dashboard to check the origin and replicas, follow their links to AdGuard Home,
+or start a manual sync. **Online** means the instance answered a status check.
+Expand an activity log entry to see its full text, including the timestamp and any errors.
+Search and level filters apply to the displayed entries and **Copy visible logs**.
+**Clear all logs** clears the server's entire in-memory log after confirmation.
+
+The dashboard defaults to dark mode. Set `api.darkMode: false`, `API_DARK_MODE=false`
+or `--api-dark-mode=false` for a light default. The theme button remembers a preference
+in the current browser. The dashboard works without external assets or a frontend build.
+DNS charts have been removed. The optional [Prometheus endpoint](#metrics) remains available.
+
+![Sync dashboard with one origin, two replicas and the activity log](docs/dashboard.png)
 
 - **Authentication**: Required (if configured)
 - **Response** (`200 OK`): HTML dashboard
