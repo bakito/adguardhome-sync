@@ -147,7 +147,8 @@ func initialConfig() *types.Config {
 			APIPath: "/control",
 		},
 		API: types.API{
-			Port: 8080,
+			Port:     8080,
+			DarkMode: true,
 		},
 		Features: types.NewFeatures(true),
 	}

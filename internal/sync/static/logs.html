@@ -1,0 +1,55 @@
+<section class="panel activity-log" aria-labelledby="log-title">
+    <div class="log-toolbar">
+        <h2 id="log-title">Activity log <span id="log-count" aria-live="polite"></span></h2>
+        <div class="log-filters">
+            <label>
+                <svg aria-hidden="true"><use href="#search-icon"/></svg>
+                <input id="log-search" type="search" aria-label="Search logs" placeholder="Search logs…" autocomplete="off">
+            </label>
+            <label>
+                <select id="log-level" aria-label="Filter by log level">
+                    <option value="">All levels</option>
+                    <option value="DEBUG">Debug</option>
+                    <option value="INFO">Info</option>
+                    <option value="WARN">Warning</option>
+                    <option value="ERROR">Error</option>
+                </select>
+                <svg aria-hidden="true"><use href="#chevron-icon"/></svg>
+            </label>
+        </div>
+        <div class="log-actions">
+            <button type="button" class="button icon-button" id="showLogs" title="Refresh logs" aria-label="Refresh logs">
+                <svg aria-hidden="true"><use href="#refresh-icon"/></svg>
+            </button>
+            <button type="button" class="button icon-button" id="copy-logs" title="Copy visible logs" aria-label="Copy visible logs" disabled>
+                <svg aria-hidden="true"><use href="#copy-icon"/></svg>
+            </button>
+            <button type="button" class="button icon-button" id="clearLogs" title="Clear all logs" aria-label="Clear all logs" aria-haspopup="dialog" disabled>
+                <svg aria-hidden="true"><use href="#trash-icon"/></svg>
+            </button>
+        </div>
+    </div>
+    <p id="log-error" role="alert" hidden></p>
+    <p id="log-empty" role="status">Loading logs…</p>
+    <div id="logs"></div>
+    <template id="log-entry">
+        <details>
+            <summary>
+                <span class="log-time"></span>
+                <span class="log-severity"></span>
+                <span class="log-source"></span>
+                <span class="log-description"><span class="log-message"></span><span class="log-context"></span></span>
+                <svg aria-hidden="true"><use href="#chevron-icon"/></svg>
+            </summary>
+            <pre></pre>
+        </details>
+    </template>
+    <dialog id="log-dialog" aria-labelledby="clear-title" aria-describedby="clear-description">
+        <h2 id="clear-title">Clear all logs?</h2>
+        <p id="clear-description">This permanently clears the activity log on the server, including entries hidden by your filters.</p>
+        <form method="dialog">
+            <button class="button" autofocus>Cancel</button>
+            <button class="button" id="confirm-clear">Clear all logs</button>
+        </form>
+    </dialog>
+</section>
