@@ -1,242 +1,102 @@
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="{{if .DarkMode}}dark{{else}}light{{end}}">
 <head>
-    <title>AdGuard Home sync</title>
-    <script type="text/javascript" src="lib/jquery.js"></script>
-    <link rel="stylesheet" href="lib/bootstrap.css">
-    <script type="text/javascript">
-        $(document).ready(function () {
-            $("#showLogs").click(function () {
-                $.get("api/v1/logs", {}, function (data) {
-                        $('#logs').html(data);
-                    }
-                );
-                $.get("api/v1/status", {}, function (status) {
-                        $('#origin').removeClass(function (index, className) {
-                            return (className.match(/(^|\s)btn-\S+/g) || []).join(' ');
-                        }).addClass("btn-" + status.origin.status).attr('title', status.origin.error);
-                        status.replicas.forEach(function (replica, i) {
-                            $('#replica_' + i).removeClass(function (index, className) {
-                                return (className.match(/(^|\s)btn-\S+/g) || []).join(' ');
-                            }).addClass("btn-" + replica.status).attr('title', replica.error);
-                        });
-                    }
-                );
-            });
-            $("#clearLogs").click(function () {
-                $.post("api/v1/clear-logs", {}, function () {
-                        $('#logs').html("");
-                    }
-                );
-            });
-            $("#sync").click(function () {
-                $.post("api/v1/sync", {}, function (data) {
-                });
-                $("#showLogs").click();
-            });
-            $("#showLogs").click();
-        });
-    </script>
-    <link rel="shortcut icon" href="favicon.ico">
-    <style>
-        .stat-card {
-            border-radius: 8px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
-            padding: 15px;
-            text-align: left;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            height: 100%;
-        }
-        {{- if .Metrics }}
-        .stat-card h3 {
-            margin: 0;
-            font-size: 2rem;
-        }
-        .stat-card p {
-            margin: 5px 0;
-            font-size: 0.9rem;
-        }
-        .percentage {
-            font-size: 0.9rem;
-            text-align: right;
-            height: 20px;
-        }
-        canvas {
-            flex-grow: 1;
-            height: 100px !important;
-        }
-        {{- end }}
-        .button-row {
-            margin-top: 20px;
-        }
-        .btn-group {
-            margin: 5px;
-        }
-    </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AdGuard Home Sync</title>
+    <link rel="icon" href="favicon.ico">
+    <link rel="icon" type="image/svg+xml" href="logo.svg">
+    <link rel="stylesheet" href="lib/dashboard.css">
+    <link rel="stylesheet" href="lib/logs.css">
+    <script defer src="lib/logs.js"></script>
+    <script defer src="lib/dashboard.js"></script>
 </head>
 <body>
-<div class="container-fluid px-4">
-    <div class="row">
-        <div class="d-flex align-items-center mb-3">
-            <img src="logo.svg" alt="Logo" class="me-3" style="height: 4em;">
-            <div>
-                <h1 class="mb-0">AdGuard Home sync</h1>
-                <p class="h6 text-muted mb-0">{{ .Version }} ({{ .Build }})</p>
-            </div>
+{{template "icons.html"}}
+<header>
+    <div class="container topbar">
+        <img src="logo.svg" width="36" height="36" alt="">
+        <span class="product">AdGuard Home Sync</span>
+        <span class="version" title="Build {{.Build}}">{{.Version}}</span>
+        <nav aria-label="Resources">
+            <a href="https://github.com/bakito/adguardhome-sync#readme" target="_blank" rel="noopener noreferrer" aria-label="Documentation">
+                <svg aria-hidden="true"><use href="#book-icon"/></svg>
+                <span>Documentation</span>
+            </a>
+            <a href="https://github.com/bakito/adguardhome-sync" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository" title="GitHub repository">
+                <svg aria-hidden="true"><use href="#github-icon"/></svg>
+            </a>
+        </nav>
+        <button type="button" class="button icon-button" id="theme" aria-label="Toggle dark mode">
+            <svg class="sun" aria-hidden="true"><use href="#sun-icon"/></svg>
+            <svg class="moon" aria-hidden="true"><use href="#moon-icon"/></svg>
+        </button>
+    </div>
+</header>
+<main class="container">
+    <div class="overview">
+        <h1>Sync overview</h1>
+        <span id="summary" role="status"></span>
+        <div class="actions">
+            <span class="checked">Last checked <time id="checked"></time></span>
+            <button type="button" class="button icon-button" id="refresh" title="Refresh dashboard" aria-label="Refresh dashboard">
+                <svg aria-hidden="true"><use href="#refresh-icon"/></svg>
+            </button>
+            <button type="button" class="button" id="sync" {{if .SyncStatus.SyncRunning}}disabled{{end}}>
+                <svg aria-hidden="true"><use href="#sync-icon"/></svg>
+                <span>Sync now</span>
+            </button>
         </div>
     </div>
-    {{- if .Metrics }}
-    <div class="row g-4 d-flex">
-        <div class="col-12 col-md-3 d-flex">
-            <div class="stat-card flex-fill">
-                <div class="percentage"></div>
-                <h3 style="color: rgb(78, 141, 245);">{{.Stats.TotalDNS}}</h3>
-                <p>DNS Queries</p>
-                <canvas id="dnsQueriesChart"></canvas>
-            </div>
+    <noscript>Enable JavaScript to refresh instance status, synchronize, and view logs.</noscript>
+    <p id="request-error" role="alert" hidden></p>
+    <section class="panel" id="instances" aria-label="Instances" data-running="{{.SyncStatus.SyncRunning}}">
+        <article class="instance origin" id="origin">
+            <span class="node-icon">
+                <svg aria-hidden="true"><use href="#origin-icon"/></svg>
+            </span>
+            <h2>Origin</h2>
+            {{template "details" .SyncStatus.Origin}}
+        </article>
+        {{if .SyncStatus.Replicas}}
+        <div class="bridge" aria-hidden="true">
+            <div class="relay"><svg><use href="#sync-icon"/></svg></div>
         </div>
-
-        <div class="col-12 col-md-3 d-flex">
-            <div class="stat-card flex-fill">
-                <div class="percentage" style="color: rgb(255, 94, 94);">{{.Stats.BlockedPercentage}}%</div>
-                <h3 style="color: rgb(255, 94, 94);">{{.Stats.TotalBlocked}}</h3>
-                <p>Blocked by Filters</p>
-                <canvas id="blockedFiltersChart"></canvas>
-            </div>
+        <div class="replicas">
+            {{range $i, $r := .SyncStatus.Replicas}}
+            <article class="instance replica" id="replica_{{$i}}">
+                <span class="node-icon">
+                    <svg aria-hidden="true"><use href="#replica-icon"/></svg>
+                </span>
+                <h2>Replica</h2>
+                {{template "details" $r}}
+            </article>
+            {{end}}
         </div>
-
-        <div class="col-12 col-md-3 d-flex">
-            <div class="stat-card flex-fill">
-                <div class="percentage" style="color: rgb(110, 224, 122);">{{.Stats.MalwarePercentage}}%</div>
-                <h3 style="color: rgb(110, 224, 122);">{{.Stats.TotalMalware}}</h3>
-                <p>Blocked malware/phishing</p>
-                <canvas id="malwareChart"></canvas>
-            </div>
-        </div>
-
-        <div class="col-12 col-md-3 d-flex">
-            <div class="stat-card flex-fill">
-                <div class="percentage" style="color: rgb(232, 198, 78);">{{.Stats.AdultPercentage}}%</div>
-                <h3 style="color: rgb(232, 198, 78);">{{.Stats.TotalAdult}}</h3>
-                <p>Blocked adult websites</p>
-                <canvas id="adultWebsitesChart"></canvas>
-            </div>
-        </div>
-    </div>
-    {{- end }}
-    <div class="row button-row">
-        <div class="col">
-            <div class="btn-group" role="group">
-                <button type="button" class="btn btn-success" id="sync">Synchronize</button>
-                <button type="button" class="btn btn-secondary" id="showLogs">Update Logs</button>
-                <button type="button" class="btn btn-secondary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                </button>
-                <div class="dropdown-menu">
-                    <a class="dropdown-item" href="#" id="clearLogs">Clear Logs</a>
-                </div>
-
-            </div>
-        </div>
-        <div class="col col-md-auto">
-            <div class="btn-group float-right" role="group">
-                <a href="{{ .SyncStatus.Origin.URL }}" target="_blank" class="btn btn-{{ .SyncStatus.Origin.Status }}"
-                   type="button" id="origin"
-                   {{ if .SyncStatus.Origin.Error }} title="{{ .SyncStatus.Origin.Error }}" {{ end }}>Origin {{ .SyncStatus.Origin.Host }}</a>
-                {{ range $i, $r := .SyncStatus.Replicas }}
-                <a href="{{ $r.URL }}" target="_blank" class="btn btn-{{ $r.Status }}"
-                   type="button" id="replica_{{ $i }}"
-                   {{ if $r.Error }} title="{{ $r.Error }}" {{ end }} >Replica {{ $r.Host }}</a>
-                {{ end }}
-            </div>
-        </div>
-    </div>
-    <div class="row  mt-3">
-        <div class="col-12 col-md-12">
-            <div class="stat-card">
-                <pre class="p-3 border"><code id="logs"></code></pre>
-            </div>
-        </div>
-    </div>
-</div>
-<!-- openssl dgst -sha384 -binary popper.min.js | openssl base64 -A  -->
-<script src="lib/popper.js" ></script>
-<script src="lib/bootstrap.js" ></script>
-{{- if .Metrics }}
-<script src="lib/chart.js" ></script>
-<script>
-    // Function to create minimal line charts
-    function createChart(canvasId, data) {
-        const ctx = document.getElementById(canvasId).getContext('2d');
-
-        const datasets = Array(data.length);
-        for (let i = 0; i < data.length; i++) {
-            datasets[i] = {
-                data: data[i].data,
-                title:  data[i].title,
-                backgroundColor: `rgb(${data[i].r}, ${data[i].g}, ${data[i].b}, 0.2)`,
-                borderColor: `rgb(${data[i].r}, ${data[i].g}, ${data[i].b}, 1)`,
-                borderWidth: 3,
-                fill: data[i].fill,
-                pointRadius: 0,
-            }
-        }
-
-        new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: {{.Stats.Labels}},
-                datasets: datasets
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: {
-                    mode: 'index',
-                    intersect: false,
-                },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        enabled: true,
-                        bodyFont: {
-                            size: 20
-                        },
-                        titleFont: {
-                            size: 20
-                        },
-                        displayColors: false,
-                        callbacks: {
-                            label: function(tooltipItem) {
-                                if (tooltipItem.dataset.title) {
-                                    return tooltipItem.raw + " - " + tooltipItem.dataset.title;
-                                }
-                                return tooltipItem.raw;
-                            }
-                        }
-                    }
-                },
-                scales: {
-                    x: { display: false,
-                        title: {
-                            display: true
-                        }
-                    },
-                    y: { display: false,
-                        min: 0,
-                        title: {
-                            display: true
-                        } }
-                }
-            }
-        });
-    }
-
-    createChart('dnsQueriesChart', {{.Stats.DNS}});
-    createChart('blockedFiltersChart', {{.Stats.Blocked}});
-    createChart('malwareChart', {{.Stats.Malware}});
-    createChart('adultWebsitesChart', {{.Stats.Adult}});
-</script>
-{{- end }}
+        {{else}}
+        <p>No replicas configured.</p>
+        {{end}}
+    </section>
+    {{template "logs.html" .}}
+</main>
+<footer class="container">AdGuard Home Sync {{.Version}} <span>Build {{.Build}}</span></footer>
+<div id="notification" role="status"></div>
 </body>
 </html>
+
+{{define "details"}}
+    <a class="host" href="{{.URL}}" target="_blank" rel="noopener noreferrer">
+        <span>{{.Host}}</span>
+        <svg aria-hidden="true"><use href="#external-icon"/></svg>
+    </a>
+    <span class="state" data-status="{{.Status}}">{{.Status}}</span>
+    <span class="protection" data-enabled="{{if .ProtectionEnabled}}{{.ProtectionEnabled}}{{end}}">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+            <use href="#shield-icon"/>
+            <path class="check" d="m5 7.7 2 2 4-4.3"/>
+            <path class="cross" d="m6 5.5 4 4m0-4-4 4"/>
+        </svg>
+        <span></span>
+    </span>
+    <p class="issue">{{.Error}}</p>
+{{end}}

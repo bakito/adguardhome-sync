@@ -10,60 +10,66 @@ import (
 	"github.com/bakito/adguardhome-sync/internal/types"
 )
 
-// Manually collect replicas from env.
+// Numbered URLs select the replicas. Use each URL's own prefix even when
+// the numbers have gaps or the environment lists them out of order.
 func enrichReplicasFromEnv(initialReplicas []types.Replica) ([]types.Replica, error) {
 	var replicas []types.Replica
 	for _, v := range os.Environ() {
-		if envReplicasURLPattern.MatchString(v) {
-			sm := envReplicasURLPattern.FindStringSubmatch(v)
-			id, _ := strconv.Atoi(sm[1])
-
-			if id <= 0 {
-				return nil, fmt.Errorf("numbered replica env variables must have a number id >= 1, got %q", v)
-			}
-
-			if id > len(initialReplicas) {
-				replicas = append(replicas, types.Replica{URL: sm[2]})
-			} else {
-				re := initialReplicas[id-1]
-				re.URL = sm[2]
-				replicas = append(replicas, re)
-			}
+		match := envReplicasURLPattern.FindStringSubmatch(v)
+		if match == nil {
+			continue
 		}
-	}
+		id, err := strconv.Atoi(match[1])
+		if err != nil || id < 1 {
+			return nil, fmt.Errorf("numbered replica env variables must have a number id >= 1, got %q", v)
+		}
 
-	if len(replicas) == 0 {
-		replicas = initialReplicas
-	}
-
-	for i := range replicas {
-		reID := i + 1
-
-		// keep the previously set value
-		replicaDhcpServer := replicas[i].DHCPServerEnabled
-		replicas[i].DHCPServerEnabled = nil
-		prefix := fmt.Sprintf("REPLICA%d_", reID)
-		if err := env.ParseWithOptions(&replicas[i], env.Options{Prefix: prefix}); err != nil {
+		var replica types.Replica
+		if id <= len(initialReplicas) {
+			initialReplicas[id-1].DeepCopyInto(&replica)
+		}
+		replica.URL = match[2]
+		if err := parseReplicaEnv(&replica, "REPLICA"+match[1]+"_"); err != nil {
 			return nil, err
 		}
-		if hasReplicaFeaturesEnv(prefix) {
-			if replicas[i].Features == nil {
-				f := types.NewFeatures(true)
-				replicas[i].Features = &f
-			}
-			if err := env.ParseWithOptions(replicas[i].Features, env.Options{Prefix: prefix}); err != nil {
-				return nil, err
-			}
-		}
-		if replicas[i].DHCPServerEnabled == nil {
-			replicas[i].DHCPServerEnabled = replicaDhcpServer
-		}
-		if replicas[i].APIPath == "" {
-			replicas[i].APIPath = "/control"
-		}
+		replicas = append(replicas, replica)
+	}
+	if len(replicas) > 0 {
+		return replicas, nil
 	}
 
-	return replicas, nil
+	// Without numbered URLs, apply overrides to the configured replicas in place.
+	for i := range initialReplicas {
+		if err := parseReplicaEnv(&initialReplicas[i], fmt.Sprintf("REPLICA%d_", i+1)); err != nil {
+			return nil, err
+		}
+	}
+	return initialReplicas, nil
+}
+
+func parseReplicaEnv(replica *types.Replica, prefix string) error {
+	// Preserve the configured value unless the environment overrides it.
+	dhcpServer := replica.DHCPServerEnabled
+	replica.DHCPServerEnabled = nil
+	if err := env.ParseWithOptions(replica, env.Options{Prefix: prefix}); err != nil {
+		return err
+	}
+	if hasReplicaFeaturesEnv(prefix) {
+		if replica.Features == nil {
+			f := types.NewFeatures(true)
+			replica.Features = &f
+		}
+		if err := env.ParseWithOptions(replica.Features, env.Options{Prefix: prefix}); err != nil {
+			return err
+		}
+	}
+	if replica.DHCPServerEnabled == nil {
+		replica.DHCPServerEnabled = dhcpServer
+	}
+	if replica.APIPath == "" {
+		replica.APIPath = types.DefaultAPIPath
+	}
+	return nil
 }
 
 func hasReplicaFeaturesEnv(prefix string) bool {

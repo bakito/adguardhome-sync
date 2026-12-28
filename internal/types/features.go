@@ -89,7 +89,7 @@ func (f *FiltersType) UnmarshalYAML(unmarshal func(any) error) error {
 	}
 
 	type Alias FiltersType
-	var a Alias
+	a := Alias(*f)
 	if err := unmarshal(&a); err != nil {
 		return err
 	}
@@ -108,7 +108,7 @@ func (f *FiltersType) UnmarshalJSON(b []byte) error {
 	}
 
 	type Alias FiltersType
-	var a Alias
+	a := Alias(*f)
 	if err := json.Unmarshal(b, &a); err != nil {
 		return err
 	}

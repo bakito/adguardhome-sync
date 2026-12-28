@@ -2,7 +2,6 @@ package log
 
 import (
 	"os"
-	"slices"
 	"sync"
 
 	"go.uber.org/zap"
@@ -17,11 +16,8 @@ const (
 
 var (
 	rootLogger *zap.Logger
-	// All cores, including those created by With, share the same history.
-	history struct {
-		mu      sync.Mutex
-		entries []string
-	}
+	logs       []string
+	logsMu     sync.RWMutex
 )
 
 func init() {
@@ -104,14 +100,13 @@ func (l *logList) Write(ent zapcore.Entry, fields []zapcore.Field) error {
 	if err != nil {
 		return err
 	}
-	line := buf.String()
-	buf.Free()
+	logsMu.Lock()
+	defer logsMu.Unlock()
 
-	history.mu.Lock()
-	defer history.mu.Unlock()
-	history.entries = append(history.entries, line)
-	if len(history.entries) > logHistorySize {
-		history.entries = history.entries[1:]
+	logs = append(logs, buf.String())
+
+	if len(logs) > logHistorySize {
+		logs = logs[len(logs)-logHistorySize:]
 	}
 	return nil
 }
@@ -120,18 +115,20 @@ func (*logList) Sync() error {
 	return nil
 }
 
-// Logs returns a snapshot of the most recent entries, oldest first.
+// Logs get the current logs.
 func Logs() []string {
-	history.mu.Lock()
-	defer history.mu.Unlock()
-	return slices.Clone(history.entries)
+	logsMu.RLock()
+	defer logsMu.RUnlock()
+
+	return append([]string(nil), logs...)
 }
 
-// Clear removes all entries from the history.
+// Clear  the current logs.
 func Clear() {
-	history.mu.Lock()
-	defer history.mu.Unlock()
-	history.entries = nil
+	logsMu.Lock()
+	defer logsMu.Unlock()
+
+	logs = nil
 }
 
 func addFields(enc zapcore.ObjectEncoder, fields []zapcore.Field) {

@@ -2,7 +2,9 @@ package sync
 
 import (
 	"errors"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
@@ -88,6 +90,65 @@ func newTestEnv(t *testing.T) *testEnv {
 		ac:       ac,
 		te:       te,
 	}
+}
+
+func TestWorkerSkipsOverlappingSyncs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		env := newTestEnv(t)
+		env.w.cfg.Origin = &types.AdGuardInstance{}
+		release := make(chan struct{})
+		var attempts atomic.Int32
+		env.w.createClient = func(_ types.AdGuardInstance, _ time.Duration) (client.Client, error) {
+			attempts.Add(1)
+			<-release
+			return nil, env.te
+		}
+
+		go env.w.sync()
+		go env.w.sync()
+		synctest.Wait()
+		if got := attempts.Load(); got != 1 {
+			t.Errorf("started %d overlapping syncs, want 1", got)
+		}
+
+		close(release)
+		synctest.Wait()
+		env.w.sync()
+		if got := attempts.Load(); got != 2 {
+			t.Errorf("started %d syncs after retry, want 2", got)
+		}
+	})
+}
+
+func TestWorkerStatusWhenSyncFinishesDuringProbe(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		env := newTestEnv(t)
+		env.w.cfg.Origin = &types.AdGuardInstance{WebHost: "origin"}
+		env.w.cfg.Replicas = []types.Replica{{WebHost: "a"}, {WebHost: "b"}}
+
+		// Hold the sync at the origin until the last replica is being probed.
+		release := make(chan struct{})
+		env.cl.EXPECT().Host().Return("origin")
+		gm.InOrder(
+			env.cl.EXPECT().Status().Do(func() { <-release }).Return(nil, env.te),
+			env.cl.EXPECT().Status().Return(&model.ServerStatus{}, nil),
+			env.cl.EXPECT().Status().Return(nil, env.te),
+			env.cl.EXPECT().Status().Do(func() {
+				close(release)
+				synctest.Wait()
+			}).Return(&model.ServerStatus{}, nil),
+		)
+
+		go env.w.sync()
+		synctest.Wait()
+		s := env.w.status()
+		if len(s.Replicas) != 2 {
+			t.Fatalf("got %d replicas, want 2", len(s.Replicas))
+		}
+		if s.SyncRunning || s.Replicas[0].Status != StatusDanger || s.Replicas[1].Status != StatusSuccess {
+			t.Errorf("expected an idle worker with a failed first replica and healthy second replica, got %+v", s)
+		}
+	})
 }
 
 func TestSync(t *testing.T) {
@@ -250,6 +311,25 @@ func TestSync(t *testing.T) {
 				env.cl.EXPECT().DeleteClient(&(*clR.Clients)[0])
 				err := actionClientSettings(env.ac)
 				if err != nil {
+					t.Errorf("actionClientSettings() error = %v, want nil", err)
+				}
+			})
+			t.Run("should release client IDs before reusing them", func(t *testing.T) {
+				env := newTestEnv(t)
+				retired := model.Client{Name: new("desktop"), Ids: &[]string{"192.0.2.11"}}
+				laptop := model.Client{Name: new("laptop"), Ids: &[]string{"192.0.2.10"}}
+				moved := model.Client{Name: laptop.Name, Ids: retired.Ids}
+				printer := model.Client{Name: new("printer"), Ids: laptop.Ids}
+
+				replica := &model.Clients{Clients: &model.ClientsArray{retired, laptop}}
+				env.ac.origin.clients = &model.Clients{Clients: &model.ClientsArray{moved, printer}}
+				env.cl.EXPECT().Clients().Return(replica, nil)
+				gm.InOrder(
+					env.cl.EXPECT().DeleteClient(&retired),
+					env.cl.EXPECT().UpdateClient(&moved),
+					env.cl.EXPECT().AddClient(&printer),
+				)
+				if err := actionClientSettings(env.ac); err != nil {
 					t.Errorf("actionClientSettings() error = %v, want nil", err)
 				}
 			})
@@ -886,6 +966,43 @@ func TestSync(t *testing.T) {
 		})
 
 		t.Run("actionDHCPServerConfig", func(t *testing.T) {
+			t.Run("should ignore dynamic leases but sync the lease duration", func(t *testing.T) {
+				env := newTestEnv(t)
+				v6 := model.DhcpConfigV6{RangeStart: new("2001:db8::10"), LeaseDuration: new(3600)}
+				env.ac.origin.dhcpServerConfig = &model.DhcpStatus{
+					V6:     v6,
+					Leases: []model.DhcpLease{{Ip: "2001:db8::11", Hostname: "laptop"}},
+				}
+				replica := &model.DhcpStatus{V6: v6}
+				env.cl.EXPECT().DhcpConfig().Return(replica, nil).Times(2)
+				if err := actionDHCPServerConfig(env.ac); err != nil {
+					t.Fatalf("actionDHCPServerConfig() error = %v", err)
+				}
+
+				replica.V6.LeaseDuration = new(7200)
+				env.cl.EXPECT().SetDhcpConfig(env.ac.origin.dhcpServerConfig)
+				if err := actionDHCPServerConfig(env.ac); err != nil {
+					t.Errorf("actionDHCPServerConfig() error = %v", err)
+				}
+			})
+			t.Run("should sync static leases separately", func(t *testing.T) {
+				env := newTestEnv(t)
+				v6 := model.DhcpConfigV6{RangeStart: new("2001:db8::10")}
+				lease := model.DhcpStaticLease{Mac: "02:00:00:00:00:01", Ip: "2001:db8::12", Hostname: "printer"}
+				env.ac.origin.dhcpServerConfig = &model.DhcpStatus{
+					V6:           v6,
+					StaticLeases: []model.DhcpStaticLease{lease},
+				}
+				env.cl.EXPECT().DhcpConfig().Return(&model.DhcpStatus{V6: v6}, nil).Times(2)
+				env.cl.EXPECT().AddDHCPStaticLease(lease)
+
+				if err := actionDHCPServerConfig(env.ac); err != nil {
+					t.Fatalf("actionDHCPServerConfig() error = %v", err)
+				}
+				if err := actionDHCPStaticLeases(env.ac); err != nil {
+					t.Errorf("actionDHCPStaticLeases() error = %v", err)
+				}
+			})
 			t.Run("should have no changes", func(t *testing.T) {
 				env := newTestEnv(t)
 				env.ac.origin.dhcpServerConfig = &model.DhcpStatus{
@@ -1446,7 +1563,7 @@ func TestSync(t *testing.T) {
 					return nil, errors.New("creation error")
 				}
 				env.w.sync()
-				if env.w.running {
+				if env.w.running.Load() {
 					t.Error("worker should not be running")
 				}
 			})

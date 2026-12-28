@@ -27,6 +27,13 @@ and [Deprecations](https://github.com/bakito/adguardhome-sync/wiki/Deprecations)
 
 By default, all features are enabled. Single features can be disabled in the config.
 
+In a `features.filters` map, omitted options default to `true`. For example, `filters: {userRules: false}` still syncs
+the blacklist and whitelist. To sync only custom rules, use
+`filters: {blacklist: false, whitelist: false, userRules: true}`.
+
+Versions v0.9.1 through v0.10.4 disabled omitted categories in partial filter maps. **Before upgrading**, explicitly
+set any filter categories you want to keep local to `false`.
+
 ### Setup of initial instances
 
 New AdGuardHome replica instances can be automatically installed if enabled via the config autoSetup. During automatic
@@ -101,7 +108,10 @@ wizard.
 
 ## Config via environment variables
 
-For Replicas replace `#` with the index number for the replica. E.g.: `REPLICA#_URL` -> `REPLICA1_URL`
+Replace `#` with the replica number, starting at 1. Numbers can have gaps.
+If you set any `REPLICA#_URL` variables, only those replicas are selected for sync.
+For example, `REPLICA3_URL` uses `REPLICA3_*` settings and inherits defaults from the third YAML replica, if present.
+Without numbered URLs, overrides apply to the configured replicas by position.
 <!-- env-doc-start -->
 | Name                                                         | Type   | Description                                                                                          |
 | :----------------------------------------------------------- | ------ | :--------------------------------------------------------------------------------------------------- |
@@ -152,7 +162,7 @@ For Replicas replace `#` with the index number for the replica. E.g.: `REPLICA#_
 | API_PORT (int)                                               | int    | API port (disabled if 0; set to 0 for one-shot mode with empty cron and runOnStart=true)             |
 | API_USERNAME (string)                                        | string | API username                                                                                         |
 | API_PASSWORD (string)                                        | string | API password                                                                                         |
-| API_DARK_MODE (bool)                                         | bool   | API dark mode                                                                                        |
+| API_DARK_MODE (bool)                                         | bool   | Dashboard dark mode (enabled by default)                                                             |
 | API_METRICS_ENABLED (bool)                                   | bool   | Enable metrics                                                                                       |
 | API_METRICS_SCRAPE_INTERVAL (int64)                          | int64  | Interval for metrics scraping                                                                        |
 | API_METRICS_QUERY_LOG_LIMIT (int)                            | int    | Metrics log query limit                                                                              |
@@ -387,7 +397,7 @@ api:
   username:
   # API password (string)
   password:
-  # API dark mode (bool)
+  # Dashboard dark mode (enabled by default) (bool)
   darkMode:
   #  (struct)
   metrics:
@@ -678,7 +688,7 @@ https://localhost:<port>  (if TLS enabled)
 - **Type**: Basic Authentication (optional)
 - **Username**: Configured via `API.Username`
 - **Password**: Configured via `API.Password`
-- **Note**: Authentication is applied to all endpoints except `/livez`, `/readyz`, `/healthz`, `/liveness`, `/readiness`, and the root path `/`
+- **Note**: Authentication covers the dashboard, its assets and the API. Health checks at `/livez`, `/readyz`, `/healthz`, `/liveness` and `/readiness` remain public.
 
 ### Endpoints
 
@@ -705,12 +715,12 @@ adguardhome-sync healthcheck
 
 **`GET /readyz`** | **`HEAD /readyz`** (alias: `/readiness`)
 
-Readiness check endpoint to verify that origin and all replica instances are reachable and in sync.
+Check the current status of the origin and replicas. During a sync, only the origin needs to be reachable.
 
 - **Authentication**: Not required
 - **Response**:
-  - `200 OK` - Origin and all replicas are in "success" of "info"
-  - `503 Service Unavailable` - Origin or any replica is not in status "success" or "info"
+  - `200 OK` - The origin reports `success` and every replica reports `success` or `info`.
+  - `503 Service Unavailable` - The origin check failed or a replica reports `warning` or `danger`.
 
 ```bash
 curl http://localhost:5000/readyz
@@ -726,10 +736,11 @@ adguardhome-sync healthcheck --ready
 
 **`POST /api/v1/sync`**
 
-Trigger a manual synchronization across all configured instances.
+Trigger a manual synchronization across all configured instances. Only one sync runs at a time.
+If a sync is already running, the worker skips additional triggers from the API, cron, startup or the file watcher.
 
 - **Authentication**: Required (if configured)
-- **Response**: `200 OK` - Sync initiated successfully
+- The API returns `200 OK` even when it skips an overlapping request.
 
 ```bash
 curl -X POST http://localhost:5000/api/v1/sync
@@ -739,7 +750,9 @@ curl -X POST http://localhost:5000/api/v1/sync
 
 **`GET /api/v1/status`**
 
-Get the current synchronization and replica status.
+Get the current synchronization and replica status. After checking all instances, the worker reads `syncRunning` once.
+When it is `true`, all replicas report `info`. When it is `false`, each replica reports its own check result.
+The origin always reports its own check result.
 
 - **Authentication**: Required (if configured)
 - **Response** (`200 OK`):
@@ -808,7 +821,20 @@ curl http://localhost:5000/metrics
 
 **`GET /`**
 
-Serve the web dashboard with DNS statistics, sync status, and metrics (if enabled).
+Open the dashboard to check the origin and replicas, follow their links to AdGuard Home,
+or start a manual sync. **Online** means the instance answered a status check.
+Expand an activity log entry to see its full text, including the timestamp and any errors.
+Search and level filters apply to the displayed entries and **Copy visible logs**.
+**Clear all logs** clears the server's entire in-memory log after confirmation.
+
+The dashboard defaults to dark mode. Set `api.darkMode: false`, `API_DARK_MODE=false`
+or `--api-dark-mode=false` for a light default. The theme button remembers a preference
+in the current browser. The dashboard works without external assets or a frontend build.
+DNS charts have been removed. The optional [Prometheus endpoint](#metrics) remains available.
+
+![Sync dashboard with one origin, two replicas and the activity log](docs/dashboard.png)
+
+[View the mobile dashboard](docs/dashboard-mobile.png)
 
 - **Authentication**: Required (if configured)
 - **Response** (`200 OK`): HTML dashboard
