@@ -337,6 +337,49 @@ func TestConfig_HasTLSFeature(t *testing.T) {
 	})
 }
 
+func TestFeatures_UnmarshalFilters(t *testing.T) {
+	all := FiltersType{Blacklist: true, Whitelist: true, UserRules: true}
+	tests := []struct {
+		input string
+		want  FiltersType
+	}{
+		{`{"filters": {"userRules": false}}`, FiltersType{Blacklist: true, Whitelist: true}},
+		{`{"filters": {"blacklist": false}}`, FiltersType{Whitelist: true, UserRules: true}},
+		{`{"filters": {"whitelist": false}}`, FiltersType{Blacklist: true, UserRules: true}},
+		{`{"filters": {}}`, all},
+		{`{"filters": true}`, all},
+		{`{"filters": false}`, FiltersType{}},
+	}
+
+	for format, unmarshal := range map[string]func([]byte, any) error{
+		"yaml": yaml.Unmarshal,
+		"json": json.Unmarshal,
+	} {
+		t.Run(format, func(t *testing.T) {
+			for _, tt := range tests {
+				var f Features
+				if err := unmarshal([]byte(tt.input), &f); err != nil {
+					t.Fatalf("unmarshal %s: %v", tt.input, err)
+				}
+				if f.Filters != tt.want {
+					t.Errorf("unmarshal %s = %+v, want %+v", tt.input, f.Filters, tt.want)
+				}
+			}
+		})
+	}
+}
+
+func TestFiltersType_UnmarshalTextPreservesOmittedFields(t *testing.T) {
+	f := FiltersType{Whitelist: true, UserRules: true}
+	if err := f.UnmarshalText([]byte(`{"userRules": false}`)); err != nil {
+		t.Fatal(err)
+	}
+	want := FiltersType{Whitelist: true}
+	if f != want {
+		t.Errorf("filters = %+v, want %+v", f, want)
+	}
+}
+
 func TestFeatures_UnmarshalYAML(t *testing.T) {
 	yamlData := `
 dns:
