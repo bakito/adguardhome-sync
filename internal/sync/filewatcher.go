@@ -19,14 +19,14 @@ type FileWatcher struct {
 	path     string
 	debounce time.Duration
 	onChange func()
-	mu       sync.Mutex
-	timer    *time.Timer
+	stopOnce sync.Once
 	stopped  chan struct{}
 	l        *zap.SugaredLogger
 }
 
 // NewFileWatcher creates a new file watcher for the given path.
-// The onChange callback is invoked after the debounce period following a file modification.
+// The onChange callback runs after the debounce period. Changes during a
+// callback are coalesced into a single follow-up once it returns.
 func NewFileWatcher(path string, debounce time.Duration, onChange func()) (*FileWatcher, error) {
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -92,14 +92,46 @@ func (fw *FileWatcher) Start() error {
 		fw.l.With("watch", watchPath, "debounce", fw.debounce).Info("watching file for changes")
 	}
 
+	fw.watch(watchPath, symlinkTarget, targetWatchPath)
+	return nil
+}
+
+func (fw *FileWatcher) watch(watchPath, symlinkTarget, targetWatchPath string) {
+	// Only the event loop resets and consumes the debounce timer.
+	timer := time.NewTimer(fw.debounce)
+	timer.Stop()
+	defer timer.Stop()
+
+	trigger := timer.C
+	var finished <-chan struct{}
 	for {
 		select {
 		case <-fw.stopped:
-			fw.l.Info("file watcher stopped: %s", fw.path)
-			return nil
+			fw.l.Info("file watcher stopped")
+			return
+		case <-trigger:
+			// Keep reading events during a sync. A pending change can trigger
+			// one follow-up once both the sync and the debounce period finish.
+			fw.l.Info("file change debounce elapsed, triggering sync")
+			trigger = nil
+			done := make(chan struct{})
+			finished = done
+			go func() {
+				defer close(done)
+				// Stop may have raced with the timer firing.
+				select {
+				case <-fw.stopped:
+					return
+				default:
+					fw.onChange()
+				}
+			}()
+		case <-finished:
+			finished = nil
+			trigger = timer.C
 		case event, ok := <-fw.watcher.Events:
 			if !ok {
-				return nil
+				return
 			}
 			// If watching a directory, only trigger for events matching the watched file
 			// or its symlink target. When watching a symlink target's parent directory,
@@ -119,42 +151,21 @@ func (fw *FileWatcher) Start() error {
 			// that remove and recreate files (REMOVE + CREATE) instead of writing in-place.
 			if event.Op != 0 {
 				fw.l.With("event", event.Name, "operation", event.Op).Debug("file changed")
-				fw.debounceTrigger()
+				timer.Reset(fw.debounce)
 			}
 		case err, ok := <-fw.watcher.Errors:
 			if !ok {
-				return nil
+				return
 			}
 			fw.l.With("error", err).Error("file watcher error")
 		}
 	}
 }
 
-// Stop gracefully stops the file watcher.
+// Stop discards pending changes without interrupting an active callback.
 func (fw *FileWatcher) Stop() {
-	select {
-	case <-fw.stopped:
-		// Already stopped
-		return
-	default:
+	fw.stopOnce.Do(func() {
 		close(fw.stopped)
 		fw.watcher.Close()
-	}
-}
-
-// debounceTrigger resets the debounce timer and fires onChange after the debounce period.
-func (fw *FileWatcher) debounceTrigger() {
-	fw.mu.Lock()
-	defer fw.mu.Unlock()
-
-	if fw.timer != nil {
-		fw.timer.Stop()
-	}
-	fw.timer = time.AfterFunc(fw.debounce, func() {
-		fw.mu.Lock()
-		fw.timer = nil
-		fw.mu.Unlock()
-		fw.l.Info("file change debounce elapsed, triggering sync")
-		fw.onChange()
 	})
 }
