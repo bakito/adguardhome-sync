@@ -15,12 +15,14 @@ func Template() *template.Template {
 	return template.Must(template.ParseFS(assets, "*.html"))
 }
 
-func HandleResources(group gin.IRouter) {
-	group.GET("/favicon.ico", resource("favicon.ico", "image/x-icon"))
-	group.GET("/logo.svg", resource("logo.svg", "image/svg+xml"))
+func HandleResources(public, dashboard gin.IRouter) {
+	public.GET("/favicon.ico", resource("favicon.ico", "image/x-icon"))
+	public.GET("/logo.svg", resource("logo.svg", "image/svg+xml"))
+	public.GET("/lib/login.js", resource("login.js", "application/javascript"))
+	public.GET("/lib/login.css", resource("login.css", "text/css"))
 	for _, name := range []string{"dashboard", "logs"} {
-		group.GET("/lib/"+name+".js", resource(name+".js", "application/javascript"))
-		group.GET("/lib/"+name+".css", resource(name+".css", "text/css"))
+		dashboard.GET("/lib/"+name+".js", resource(name+".js", "application/javascript"))
+		dashboard.GET("/lib/"+name+".css", resource(name+".css", "text/css"))
 	}
 }
 

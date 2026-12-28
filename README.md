@@ -685,10 +685,18 @@ https://localhost:<port>  (if TLS enabled)
 ```
 
 ### Authentication
-- **Type**: Basic Authentication (optional)
-- **Username**: Configured via `API.Username`
-- **Password**: Configured via `API.Password`
-- **Note**: Authentication covers the dashboard, its assets and the API. Health checks at `/livez`, `/readyz`, `/healthz`, `/liveness` and `/readiness` remain public.
+
+Set both `api.username` and `api.password` (or `API_USERNAME` and `API_PASSWORD`) to enable authentication.
+Sign in to the dashboard with these Sync credentials. See the [desktop](docs/login.png) and
+[mobile](docs/login-mobile.png) previews.
+Browser sessions expire after one hour, when you **Sign out**, or when Sync restarts.
+After five failed sign-ins, the form pauses for up to a minute.
+
+Use HTTPS to protect credentials and session cookies. If a reverse proxy terminates TLS, preserve the
+public `Host` and set `X-Forwarded-Proto` to `https` so Sync marks the cookie `Secure`.
+
+Scripts and Prometheus can keep using HTTP Basic authentication for `/api/v1/*` and `/metrics`.
+Health checks at `/livez`, `/readyz`, `/healthz`, `/liveness` and `/readiness` remain public.
 
 ### Endpoints
 
@@ -837,7 +845,7 @@ DNS charts have been removed. The optional [Prometheus endpoint](#metrics) remai
 [View the mobile dashboard](docs/dashboard-mobile.png)
 
 - **Authentication**: Required (if configured)
-- **Response** (`200 OK`): HTML dashboard
+- **Response** (`200 OK`): HTML dashboard. When authentication is enabled, signed-out visitors receive a `303` redirect to `login`.
 
 ## Metrics
 

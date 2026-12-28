@@ -31,6 +31,14 @@
             <svg class="sun" aria-hidden="true"><use href="#sun-icon"/></svg>
             <svg class="moon" aria-hidden="true"><use href="#moon-icon"/></svg>
         </button>
+        {{if .SignedIn}}
+        <form method="post" action="logout" id="logout">
+            <button type="submit" class="button" aria-label="Sign out" title="Sign out">
+                <svg aria-hidden="true"><use href="#logout-icon"/></svg>
+                <span>Sign out</span>
+            </button>
+        </form>
+        {{end}}
     </div>
 </header>
 <main class="container">

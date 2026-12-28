@@ -104,8 +104,7 @@
         update.disabled = true;
         list.setAttribute("aria-busy", "true");
         try {
-            const response = await fetch("api/v1/logs", {cache: "no-store"});
-            if (!response.ok) throw new Error();
+            const response = await window.syncRequest("logs");
             const text = await response.text();
             if (id !== request) return;
             render(text);
@@ -127,8 +126,7 @@
         ++request; // Ignore any reads started before the clear.
         clear.disabled = update.disabled = true;
         try {
-            const response = await fetch("api/v1/clear-logs", {method: "POST"});
-            if (!response.ok) throw new Error();
+            await window.syncRequest("clear-logs", "POST");
             render("");
             window.notify("Activity log cleared");
         } catch {

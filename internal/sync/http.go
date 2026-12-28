@@ -31,6 +31,7 @@ func (w *worker) handleRoot(c *gin.Context) {
 		"Version":    version.Version,
 		"Build":      version.Build,
 		"SyncStatus": w.status(),
+		"SignedIn":   c.GetBool("signedIn"),
 	})
 }
 
@@ -69,19 +70,10 @@ func (w *worker) handleReadyz(c *gin.Context) {
 	c.Status(http.StatusOK)
 }
 
-func (w *worker) listenAndServe() {
-	sl := l.With("port", w.cfg.API.Port)
-	if w.cfg.API.TLS.Enabled() {
-		c, k := w.cfg.API.TLS.Certs()
-		sl = sl.With("tls-cert", c).With("tls-key", k)
-	}
-	sl.Info("Starting API server")
-
-	ctx, cancel := context.WithCancel(context.Background())
-
-	gin.SetMode(gin.ReleaseMode)
+func (w *worker) router() *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery())
+	r.SetHTMLTemplate(static.Template())
 
 	r.HEAD("/livez", w.handleLivez)
 	r.GET("/livez", w.handleLivez)
@@ -94,20 +86,42 @@ func (w *worker) listenAndServe() {
 	r.HEAD("/healthz", w.handleLivez)
 	r.GET("/healthz", w.handleLivez)
 
-	var group gin.IRouter = r
+	var dashboard, api gin.IRouter = r, r
 	if w.cfg.API.Username != "" && w.cfg.API.Password != "" {
-		group = r.Group("/", gin.BasicAuth(map[string]string{w.cfg.API.Username: w.cfg.API.Password}))
+		auth := newDashboardAuth(w.cfg.API)
+		r.Use(auth.protect)
+		r.GET("/login", auth.login)
+		r.POST("/login", auth.login)
+		r.POST("/logout", auth.logout)
+		dashboard = r.Group("/", auth.requireSession)
+		api = r.Group("/", auth.requireAPI)
 	}
 
-	group.POST("/api/v1/sync", w.handleSync)
-	group.GET("/api/v1/logs", w.handleLogs)
-	group.POST("/api/v1/clear-logs", w.handleClearLogs)
-	group.GET("/api/v1/status", w.handleStatus)
-	static.HandleResources(group)
-	group.GET("/", w.handleRoot)
+	api.POST("/api/v1/sync", w.handleSync)
+	api.GET("/api/v1/logs", w.handleLogs)
+	api.POST("/api/v1/clear-logs", w.handleClearLogs)
+	api.GET("/api/v1/status", w.handleStatus)
+	static.HandleResources(r, dashboard)
+	dashboard.GET("/", w.handleRoot)
 	if w.cfg.API.Metrics.Enabled {
-		group.GET("/metrics", metrics.Handler())
+		api.GET("/metrics", metrics.Handler())
+	}
+	return r
+}
 
+func (w *worker) listenAndServe() {
+	sl := l.With("port", w.cfg.API.Port)
+	if w.cfg.API.TLS.Enabled() {
+		c, k := w.cfg.API.TLS.Certs()
+		sl = sl.With("tls-cert", c).With("tls-key", k)
+	}
+	sl.Info("Starting API server")
+
+	ctx, cancel := context.WithCancel(context.Background())
+
+	gin.SetMode(gin.ReleaseMode)
+	r := w.router()
+	if w.cfg.API.Metrics.Enabled {
 		go w.startScraping()
 	}
 
@@ -117,8 +131,6 @@ func (w *worker) listenAndServe() {
 		BaseContext:       func(_ net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 1 * time.Second,
 	}
-
-	r.SetHTMLTemplate(static.Template())
 
 	go func() {
 		var err error

@@ -1,0 +1,144 @@
+:root {
+    color-scheme: light;
+    --page: #f5f7f9;
+    --surface: #fff;
+    --field: #fff;
+    --border: #dee4ea;
+    --input-border: #83909b;
+    --text: #19242e;
+    --muted: #596878;
+    --focus: #3569b1;
+    --button: #21814c;
+    --button-hover: #186c3d;
+    --button-text: #fff;
+    --danger: #b62d3a;
+    --danger-soft: #ffecee;
+}
+
+[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #101316;
+    --surface: #191e23;
+    --field: #101316;
+    --border: #30373f;
+    --input-border: #65788c;
+    --text: #f2f5f8;
+    --muted: #a0adba;
+    --focus: #91baff;
+    --button: #79d694;
+    --button-hover: #93e8ac;
+    --button-text: #102415;
+    --danger: #ff9a9f;
+    --danger-soft: #46292e;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    min-height: 100svh;
+    margin: 0;
+    padding: 32px 16px;
+    font: 14px/1.45 system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    background: var(--page);
+}
+
+main { width: min(100%, 376px); }
+img { display: block; margin-inline: auto; }
+h1 {
+    margin: 18px 0 24px;
+    text-align: center;
+    font-size: clamp(21px, 5.8vw, 24px);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -.035em;
+}
+
+h1 span { display: inline-block; }
+form {
+    padding: clamp(18px, 6vw, 26px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: 0 2px 5px #172f460a;
+}
+
+#login-error {
+    margin: 0 0 18px;
+    padding: 12px;
+    border-radius: 9px;
+    color: var(--danger);
+    background: var(--danger-soft);
+    overflow-wrap: anywhere;
+}
+
+label { display: block; margin-bottom: 7px; font-weight: 550; }
+label[for="password"] { margin-top: 18px; }
+input, button { font: inherit; color: inherit; border: 0; border-radius: 9px; }
+input {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    padding: 0 12px;
+    background: var(--field);
+    font-size: 16px;
+}
+
+#username, .password-field {
+    border: 1px solid var(--input-border);
+    border-radius: 9px;
+    background: var(--field);
+}
+
+.password-field { display: flex; }
+#password { height: 42px; }
+#password::-ms-reveal { display: none; }
+button { cursor: pointer; }
+#toggle-password {
+    flex: 0 0 44px;
+    padding: 0;
+    background: transparent;
+    color: var(--muted);
+}
+
+#toggle-password:hover { color: var(--text); }
+#toggle-password svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    margin: auto;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    fill: none;
+}
+
+#password[type="password"] ~ button .hide, #password[type="text"] ~ button .show { display: none; }
+button[type="submit"] {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 24px;
+    border: 1px solid transparent;
+    color: var(--button-text);
+    background: var(--button);
+    font-weight: 600;
+    font-size: 15px;
+}
+
+button[type="submit"]:hover { background: var(--button-hover); }
+#username:focus, .password-field:has(input:focus), button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.password-field:has(input:focus) input { outline: none; }
+#toggle-password:focus-visible { outline-offset: -3px; }
+
+@media (forced-colors: active) {
+    body, #login-error { color: CanvasText; background: Canvas; }
+    #login-error { border: 1px solid CanvasText; }
+}

@@ -127,6 +127,7 @@ nav a:hover, .host:hover, .host:hover svg { color: var(--accent); }
 nav::after { content: ""; height: 22px; border-right: 1px solid var(--border); }
 #theme { border: 0; box-shadow: none; color: var(--muted); }
 #theme svg { width: 22px; height: 22px; }
+#logout .button { padding-inline: 12px; }
 [data-theme="dark"] .moon, [data-theme="light"] .sun { display: none; }
 
 main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 34px; }
@@ -343,7 +344,8 @@ footer span::before { content: "·"; margin-inline: 6px; }
     .protection { justify-self: start; }
 }
 @media (max-width: 800px) {
-    nav span { display: none; }
+    nav span, #logout span { display: none; }
+    #logout .button { width: 40px; padding: 0; border: 0; box-shadow: none; color: var(--muted); }
     nav { gap: 10px; }
     #instances {
         --branch: 24px;
@@ -399,6 +401,9 @@ footer span::before { content: "·"; margin-inline: 6px; }
     footer span::before { display: none; }
 }
 @media (max-width: 375px) {
+    .topbar:has(#logout) nav { display: none; }
+    .topbar:has(#logout) #theme { margin-left: auto; }
+    .topbar:has(#logout) { gap: 4px; }
     .instance { column-gap: 8px; padding-inline: 10px; }
     .node-icon { width: 32px; height: 32px; border-radius: 10px; }
     .node-icon svg { width: 20px; height: 20px; }
