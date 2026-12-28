@@ -1,8 +1,5 @@
 (() => {
     const byId = id => document.getElementById(id);
-    const root = document.documentElement;
-    const theme = byId("theme");
-    const themeKey = "adguardhome-sync.theme:" + location.pathname;
     const sync = byId("sync");
     const refresh = byId("refresh");
     const instances = byId("instances");
@@ -37,24 +34,6 @@
         box.textContent = message;
         notificationTimer = setTimeout(() => { box.textContent = ""; }, 4500);
     };
-
-    function setTheme(value) {
-        root.dataset.theme = value;
-        theme.title = value === "dark" ? "Switch to light mode" : "Switch to dark mode";
-        theme.setAttribute("aria-label", theme.title);
-    }
-
-    try {
-        const saved = localStorage.getItem(themeKey);
-        if (saved === "dark" || saved === "light") root.dataset.theme = saved;
-    } catch { /* Storage is optional. */ }
-    setTheme(root.dataset.theme);
-    theme.addEventListener("click", () => {
-        setTheme(root.dataset.theme === "dark" ? "light" : "dark");
-        try {
-            localStorage.setItem(themeKey, root.dataset.theme);
-        } catch { /* Keep this selection for the current page. */ }
-    });
 
     function renderNode(node, instance) {
         const state = node.querySelector(".state");

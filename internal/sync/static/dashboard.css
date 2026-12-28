@@ -126,6 +126,7 @@ nav a {
 nav a:hover, .host:hover, .host:hover svg { color: var(--accent); }
 nav::after { content: ""; height: 22px; border-right: 1px solid var(--border); }
 #theme { border: 0; box-shadow: none; color: var(--muted); }
+#theme[hidden] { display: none; }
 #theme svg { width: 22px; height: 22px; }
 #logout .button { padding-inline: 12px; }
 [data-theme="dark"] .moon, [data-theme="light"] .sun { display: none; }

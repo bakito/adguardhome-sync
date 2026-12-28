@@ -18,6 +18,7 @@ func Template() *template.Template {
 func HandleResources(public, dashboard gin.IRouter) {
 	public.GET("/favicon.ico", resource("favicon.ico", "image/x-icon"))
 	public.GET("/logo.svg", resource("logo.svg", "image/svg+xml"))
+	public.GET("/lib/theme.js", resource("theme.js", "application/javascript"))
 	public.GET("/lib/login.js", resource("login.js", "application/javascript"))
 	public.GET("/lib/login.css", resource("login.css", "text/css"))
 	for _, name := range []string{"dashboard", "logs"} {

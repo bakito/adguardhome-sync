@@ -6,10 +6,12 @@
     <title>Sign in to AdGuard Home Sync</title>
     <link rel="icon" href="favicon.ico">
     <link rel="icon" type="image/svg+xml" href="logo.svg">
+    <script src="lib/theme.js"></script>
     <link rel="stylesheet" href="lib/login.css">
     <script src="lib/login.js"></script>
 </head>
 <body>
+{{template "icons.html"}}
 <main>
     <img src="logo.svg" width="52" height="52" alt="">
     <h1 id="login-title">Sign in to <span>AdGuard Home Sync</span></h1>
@@ -36,6 +38,10 @@
         </div>
         <button type="submit">Sign in</button>
     </form>
+    <nav aria-label="Resources and appearance">
+        {{template "github-link"}}
+        {{template "theme-button"}}
+    </nav>
 </main>
 </body>
 </html>

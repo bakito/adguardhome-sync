@@ -689,6 +689,7 @@ https://localhost:<port>  (if TLS enabled)
 Set both `api.username` and `api.password` (or `API_USERNAME` and `API_PASSWORD`) to enable authentication.
 Sign in to the dashboard with these Sync credentials. See the [desktop](docs/login.png) and
 [mobile](docs/login-mobile.png) previews.
+The sun or moon button below the form changes the theme for both the sign-in page and the dashboard.
 Browser sessions expire after one hour, when you **Sign out**, or when Sync restarts.
 After five failed sign-ins, the form pauses for up to a minute.
 

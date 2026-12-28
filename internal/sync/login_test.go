@@ -83,11 +83,16 @@ func TestDashboardSignIn(t *testing.T) {
 	}
 	login := visit(request(http.MethodGet, "/login", nil), http.StatusOK)
 	visit(request(http.MethodGet, "/lib/login.css", nil), http.StatusOK)
+	visit(request(http.MethodGet, "/lib/login.js", nil), http.StatusOK)
+	visit(request(http.MethodGet, "/lib/theme.js", nil), http.StatusOK)
 	visit(request(http.MethodGet, "/lib/dashboard.js", nil), http.StatusUnauthorized)
 	visit(request(http.MethodPost, "/login", nil), http.StatusBadRequest)
-	for _, field := range []string{`action="login"`, `name="username"`, `name="password"`} {
+	for _, field := range []string{
+		`action="login"`, `name="username"`, `name="password"`,
+		`href="https://github.com/bakito/adguardhome-sync"`, `id="theme"`, `src="lib/theme.js"`,
+	} {
 		if !strings.Contains(login.Body.String(), field) {
-			t.Errorf("sign-in form missing %s", field)
+			t.Errorf("sign-in page missing %s", field)
 		}
 	}
 	form := url.Values{"username": {api.Username}, "password": {"typo"}}

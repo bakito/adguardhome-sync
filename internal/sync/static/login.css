@@ -40,12 +40,13 @@ body {
     min-height: 100vh;
     min-height: 100svh;
     margin: 0;
-    padding: 32px 16px;
+    padding: 24px 16px;
     font: 14px/1.45 system-ui, -apple-system, sans-serif;
     color: var(--text);
     background: var(--page);
 }
 
+.symbols { position: absolute; width: 0; height: 0; }
 main { width: min(100%, 376px); }
 img { display: block; margin-inline: auto; }
 h1 {
@@ -105,7 +106,7 @@ button { cursor: pointer; }
 }
 
 #toggle-password:hover { color: var(--text); }
-#toggle-password svg {
+#toggle-password svg, nav svg {
     display: block;
     width: 20px;
     height: 20px;
@@ -130,13 +131,38 @@ button[type="submit"] {
 }
 
 button[type="submit"]:hover { background: var(--button-hover); }
-#username:focus, .password-field:has(input:focus), button:focus-visible {
+#username:focus, .password-field:has(input:focus), button:focus-visible, a:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
 }
 
 .password-field:has(input:focus) input { outline: none; }
 #toggle-password:focus-visible { outline-offset: -3px; }
+
+nav { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
+nav a, #theme {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 9px;
+    color: var(--muted);
+    background: transparent;
+}
+
+nav a { display: grid; place-items: center; }
+nav svg { width: 22px; height: 22px; }
+nav a:hover, #theme:hover { background: var(--surface); color: var(--text); }
+#theme { position: relative; }
+#theme::before {
+    content: "";
+    position: absolute;
+    left: -7px;
+    top: 12px;
+    height: 20px;
+    border-left: 1px solid var(--border);
+}
+
+[data-theme="dark"] .moon, [data-theme="light"] .sun { display: none; }
 
 @media (forced-colors: active) {
     body, #login-error { color: CanvasText; background: Canvas; }
