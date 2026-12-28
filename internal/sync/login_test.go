@@ -162,6 +162,25 @@ func TestDashboardAPICompatibility(t *testing.T) {
 	}
 }
 
+func TestDashboardCredentials(t *testing.T) {
+	auth := newDashboardAuth(types.API{Username: "operator", Password: "påss word"})
+	for i, tc := range []struct {
+		username, password string
+		want               bool
+	}{
+		{"operator", "påss word", true},
+		{"operatoR", "påss word", false},
+		{"operator", "påss worD", false},
+		{"operator2", "påss word", false},
+		{"operator", "påss word ", false},
+		{"operator", "påss wor", false},
+	} {
+		if got := auth.matches(tc.username, tc.password); got != tc.want {
+			t.Errorf("case %d: credential match = %t, want %t", i, got, tc.want)
+		}
+	}
+}
+
 func TestDashboardSessionLifetime(t *testing.T) {
 	api := types.API{Username: "operator", Password: "sample"}
 	auth := newDashboardAuth(api)

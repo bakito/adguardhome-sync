@@ -2,7 +2,6 @@ package sync
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
 	"net/http"
 	"strings"
@@ -92,11 +91,15 @@ func (a *dashboardAuth) requireAPI(c *gin.Context) {
 }
 
 func (a *dashboardAuth) matches(username, password string) bool {
-	equal := func(input, expected string) int {
-		got, want := sha256.Sum256([]byte(input)), sha256.Sum256([]byte(expected))
-		return subtle.ConstantTimeCompare(got[:], want[:])
+	// Compare both fields at their configured lengths, even on a length mismatch.
+	equal := func(input, expected string) bool {
+		buf := make([]byte, len(expected))
+		copy(buf, input)
+		return subtle.ConstantTimeCompare(buf, []byte(expected)) == 1 && len(input) == len(expected)
 	}
-	return equal(username, a.api.Username)&equal(password, a.api.Password) == 1
+	userOK := equal(username, a.api.Username)
+	passwordOK := equal(password, a.api.Password)
+	return userOK && passwordOK
 }
 
 // Cookie Path defaults to the directory containing both login and logout,
