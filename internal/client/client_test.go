@@ -496,6 +496,32 @@ func TestClient_StatsConfig(t *testing.T) {
 	})
 }
 
+func TestClient_SetDhcpConfig(t *testing.T) {
+	ts, cl := ClientPost(t, "/dhcp/set_config",
+		`{"enabled":false,"interface_name":"eth0","v4":{"gateway_ip":"192.0.2.1","lease_duration":3600,`+
+			`"range_end":"192.0.2.50","range_start":"192.0.2.10","subnet_mask":"255.255.255.0"},`+
+			`"v6":{"lease_duration":7200,"range_start":"2001:db8::10"}}`,
+	)
+	defer ts.Close()
+
+	err := cl.SetDhcpConfig(&model.DhcpStatus{
+		InterfaceName: "eth0",
+		V4: model.DhcpConfigV4{
+			GatewayIp:     "192.0.2.1",
+			LeaseDuration: 3600,
+			RangeStart:    "192.0.2.10",
+			RangeEnd:      "192.0.2.50",
+			SubnetMask:    "255.255.255.0",
+		},
+		V6:           model.DhcpConfigV6{LeaseDuration: new(7200), RangeStart: new("2001:db8::10")},
+		Leases:       []model.DhcpLease{{Ip: "192.0.2.11"}},
+		StaticLeases: []model.DhcpStaticLease{{Ip: "192.0.2.12"}},
+	})
+	if err != nil {
+		t.Errorf("SetDhcpConfig() error = %v", err)
+	}
+}
+
 func TestClient_DhcpStaticLease(t *testing.T) {
 	t.Run("should add static lease", func(t *testing.T) {
 		ts, cl := ClientPost(t, "/dhcp/add_static_lease",
