@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"runtime"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -133,7 +134,7 @@ func runOnStartAsync(cfg *types.Config, w *worker) {
 
 type worker struct {
 	cfg          *types.Config
-	running      bool
+	running      atomic.Bool
 	cron         *cron.Cron
 	createClient func(instance types.AdGuardInstance, timeout time.Duration) (client.Client, error)
 }
@@ -145,9 +146,6 @@ func (w *worker) status() *syncStatus {
 
 	for _, replica := range w.cfg.Replicas {
 		st := w.getStatus(replica.Instance())
-		if w.running {
-			st.Status = StatusInfo
-		}
 		syncStatus.Replicas = append(syncStatus.Replicas, st)
 	}
 
@@ -161,7 +159,13 @@ func (w *worker) status() *syncStatus {
 		return 0
 	})
 
-	syncStatus.SyncRunning = w.running
+	// A sync can start or finish during the probes. Use one snapshot for all replicas.
+	syncStatus.SyncRunning = w.running.Load()
+	if syncStatus.SyncRunning {
+		for i := range syncStatus.Replicas {
+			syncStatus.Replicas[i].Status = StatusInfo
+		}
+	}
 
 	return syncStatus
 }
@@ -195,14 +199,11 @@ func (w *worker) getStatus(inst types.AdGuardInstance) replicaStatus {
 }
 
 func (w *worker) sync() {
-	if w.running {
+	if !w.running.CompareAndSwap(false, true) {
 		l.Info("Sync already running")
 		return
 	}
-	w.running = true
-	defer func() {
-		w.running = false
-	}()
+	defer w.running.Store(false)
 	metrics.IncrementSyncCount()
 
 	oc, err := w.createClient(*w.cfg.Origin, w.cfg.ClientTimeout)

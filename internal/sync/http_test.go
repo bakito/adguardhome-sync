@@ -167,14 +167,16 @@ func TestWorker_handleReadyz(t *testing.T) {
 		}
 	})
 
-	t.Run("should handle sync in progress with allowSync parameter", func(t *testing.T) {
+	t.Run("should stay ready if a replica is unavailable during sync", func(t *testing.T) {
 		ctrl := gm.NewController(t)
 		cl := clientmock.NewMockClient(ctrl)
 		cl.EXPECT().Status().Return(&model.ServerStatus{ProtectionEnabled: true}, nil).AnyTimes()
 
 		w := &worker{
-			running: true,
-			createClient: func(_ types.AdGuardInstance, _ time.Duration) (client.Client, error) {
+			createClient: func(inst types.AdGuardInstance, _ time.Duration) (client.Client, error) {
+				if inst.WebURL == "http://replica1" {
+					return nil, errors.New("replica unavailable")
+				}
 				return cl, nil
 			},
 			cfg: &types.Config{
@@ -182,6 +184,7 @@ func TestWorker_handleReadyz(t *testing.T) {
 				Replicas: []types.Replica{{WebURL: "http://replica1"}},
 			},
 		}
+		w.running.Store(true)
 
 		r := gin.New()
 		r.GET("/readyz", w.handleReadyz)
@@ -206,7 +209,6 @@ func TestWorker_handleReadyz(t *testing.T) {
 		cl.EXPECT().Status().Return(nil, errors.New("connection refused")).AnyTimes()
 
 		w := &worker{
-			running: true,
 			createClient: func(_ types.AdGuardInstance, _ time.Duration) (client.Client, error) {
 				return cl, nil
 			},
@@ -215,6 +217,7 @@ func TestWorker_handleReadyz(t *testing.T) {
 				Replicas: []types.Replica{{WebURL: "http://replica1"}},
 			},
 		}
+		w.running.Store(true)
 
 		r := gin.New()
 		r.GET("/readyz", w.handleReadyz)
