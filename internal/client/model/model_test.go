@@ -490,17 +490,17 @@ func TestMergeFilters(t *testing.T) {
 		wantAdded      int
 		wantUpdated    int
 		wantDeleted    int
-		check          func(t *testing.T, a, u, d []model.Filter)
+		check          func(t *testing.T, changes model.FilterChanges)
 	}{
 		{
 			name:           "should add a missing filter",
 			originFilters:  []model.Filter{{Url: url}},
 			replicaFilters: []model.Filter{},
 			wantAdded:      1,
-			check: func(t *testing.T, a, _, _ []model.Filter) {
+			check: func(t *testing.T, changes model.FilterChanges) {
 				t.Helper()
-				if a[0].Url != url {
-					t.Errorf("expected added filter URL %s, got %s", url, a[0].Url)
+				if changes.Add[0].Url != url {
+					t.Errorf("expected added filter URL %s, got %s", url, changes.Add[0].Url)
 				}
 			},
 		},
@@ -509,10 +509,10 @@ func TestMergeFilters(t *testing.T) {
 			originFilters:  []model.Filter{},
 			replicaFilters: []model.Filter{{Url: url}},
 			wantDeleted:    1,
-			check: func(t *testing.T, _, _, d []model.Filter) {
+			check: func(t *testing.T, changes model.FilterChanges) {
 				t.Helper()
-				if d[0].Url != url {
-					t.Errorf("expected deleted filter URL %s, got %s", url, d[0].Url)
+				if changes.Remove[url].Url != url {
+					t.Errorf("expected deleted filter URL %s, got %s", url, changes.Remove[url].Url)
 				}
 			},
 		},
@@ -525,9 +525,9 @@ func TestMergeFilters(t *testing.T) {
 				{Url: url, Enabled: false},
 			},
 			wantUpdated: 1,
-			check: func(t *testing.T, _, u, _ []model.Filter) {
+			check: func(t *testing.T, changes model.FilterChanges) {
 				t.Helper()
-				if !u[0].Enabled {
+				if !changes.Update[0].Enabled {
 					t.Error("expected updated filter to be enabled")
 				}
 			},
@@ -541,10 +541,10 @@ func TestMergeFilters(t *testing.T) {
 				{Url: url, Name: "name2"},
 			},
 			wantUpdated: 1,
-			check: func(t *testing.T, _, u, _ []model.Filter) {
+			check: func(t *testing.T, changes model.FilterChanges) {
 				t.Helper()
-				if u[0].Name != "name1" {
-					t.Errorf("expected updated filter name 'name1', got '%s'", u[0].Name)
+				if changes.Update[0].Name != "name1" {
+					t.Errorf("expected updated filter name 'name1', got '%s'", changes.Update[0].Name)
 				}
 			},
 		},
@@ -561,18 +561,18 @@ func TestMergeFilters(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a, u, d := model.MergeFilters(&tt.replicaFilters, &tt.originFilters)
-			if len(a) != tt.wantAdded {
-				t.Errorf("added = %d, want %d", len(a), tt.wantAdded)
+			changes := model.MergeFilters(&tt.replicaFilters, &tt.originFilters)
+			if len(changes.Add) != tt.wantAdded {
+				t.Errorf("added = %d, want %d", len(changes.Add), tt.wantAdded)
 			}
-			if len(u) != tt.wantUpdated {
-				t.Errorf("updated = %d, want %d", len(u), tt.wantUpdated)
+			if len(changes.Update) != tt.wantUpdated {
+				t.Errorf("updated = %d, want %d", len(changes.Update), tt.wantUpdated)
 			}
-			if len(d) != tt.wantDeleted {
-				t.Errorf("deleted = %d, want %d", len(d), tt.wantDeleted)
+			if len(changes.Remove) != tt.wantDeleted {
+				t.Errorf("deleted = %d, want %d", len(changes.Remove), tt.wantDeleted)
 			}
 			if tt.check != nil {
-				tt.check(t, a, u, d)
+				tt.check(t, changes)
 			}
 		})
 	}
@@ -1096,8 +1096,8 @@ func TestDHCPServerConfig(t *testing.T) {
 	})
 
 	t.Run("MergeFilters_Branches", func(t *testing.T) {
-		a, u, r := model.MergeFilters(nil, nil)
-		if a != nil || u != nil || r != nil {
+		changes := model.MergeFilters(nil, nil)
+		if changes.Add != nil || changes.Update != nil || changes.Remove != nil {
 			t.Error("expected nil results")
 		}
 	})

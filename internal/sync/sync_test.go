@@ -721,6 +721,97 @@ func TestSync(t *testing.T) {
 				}
 			})
 
+			t.Run("should swap filter URLs between lists in one sync", func(t *testing.T) {
+				env := newTestEnv(t)
+				block := model.Filter{Name: "block", Url: "https://a.example", Enabled: true}
+				allow := model.Filter{Name: "allow", Url: "https://b.example", Enabled: true}
+				old := model.Filter{Name: "old", Url: block.Url}
+				replica := &model.FilterStatus{
+					Filters:          new([]model.Filter{allow}),
+					WhitelistFilters: new([]model.Filter{old}),
+				}
+				env.ac.origin.filters = &model.FilterStatus{
+					Filters:          new([]model.Filter{block}),
+					WhitelistFilters: new([]model.Filter{allow}),
+				}
+				gm.InOrder(
+					env.cl.EXPECT().Filtering().Return(replica, nil),
+					env.cl.EXPECT().DeleteFilter(false, allow),
+					env.cl.EXPECT().DeleteFilter(true, old),
+					env.cl.EXPECT().AddFilter(false, block),
+					env.cl.EXPECT().RefreshFilters(false),
+					env.cl.EXPECT().AddFilter(true, allow),
+					env.cl.EXPECT().RefreshFilters(true),
+					env.cl.EXPECT().Filtering().Return(env.ac.origin.filters, nil),
+				)
+				for range 2 {
+					if err := actionFilters(env.ac); err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
+
+			t.Run("should not remove a filter from an excluded whitelist", func(t *testing.T) {
+				env := newTestEnv(t)
+				env.ac.cfg.Features.Filters.Whitelist = false
+				f := model.Filter{Url: "https://a.example"}
+				env.ac.origin.filters = &model.FilterStatus{Filters: new([]model.Filter{f})}
+				replica := &model.FilterStatus{WhitelistFilters: new([]model.Filter{f})}
+				env.cl.EXPECT().Filtering().Return(replica, nil)
+				env.cl.EXPECT().AddFilter(false, f).Return(env.te)
+				if err := actionFilters(env.ac); !errors.Is(err, env.te) {
+					t.Errorf("actionFilters() error = %v, want %v", err, env.te)
+				}
+			})
+
+			t.Run("should leave the whitelist untouched if an earlier add fails", func(t *testing.T) {
+				env := newTestEnv(t)
+				first := model.Filter{Url: "https://first.example"}
+				move := model.Filter{Url: "https://move.example"}
+				env.ac.origin.filters = &model.FilterStatus{Filters: new([]model.Filter{first, move})}
+				replica := &model.FilterStatus{
+					WhitelistFilters: new([]model.Filter{move, {Url: "https://unrelated.example"}}),
+				}
+				env.cl.EXPECT().Filtering().Return(replica, nil)
+				env.cl.EXPECT().AddFilter(false, first).Return(env.te)
+				if err := actionFilters(env.ac); !errors.Is(err, env.te) {
+					t.Errorf("actionFilters() error = %v, want %v", err, env.te)
+				}
+			})
+
+			t.Run("should stop if removing a filter before a move fails", func(t *testing.T) {
+				env := newTestEnv(t)
+				move := model.Filter{Url: "https://move.example"}
+				env.ac.origin.filters = &model.FilterStatus{Filters: new([]model.Filter{move})}
+				replica := &model.FilterStatus{WhitelistFilters: new([]model.Filter{move})}
+				env.cl.EXPECT().Filtering().Return(replica, nil)
+				env.cl.EXPECT().DeleteFilter(true, move).Return(env.te)
+				if err := actionFilters(env.ac); !errors.Is(err, env.te) {
+					t.Errorf("actionFilters() error = %v, want %v", err, env.te)
+				}
+			})
+
+			t.Run("should skip a failed move and continue with other filters", func(t *testing.T) {
+				env := newTestEnv(t)
+				env.ac.cfg.ContinueOnError = true
+				move := model.Filter{Url: "https://move.example"}
+				next := model.Filter{Url: "https://next.example"}
+				env.ac.origin.filters = &model.FilterStatus{
+					Filters:          new([]model.Filter{move}),
+					WhitelistFilters: new([]model.Filter{next}),
+				}
+				replica := &model.FilterStatus{WhitelistFilters: new([]model.Filter{move})}
+				gm.InOrder(
+					env.cl.EXPECT().Filtering().Return(replica, nil),
+					env.cl.EXPECT().DeleteFilter(true, move).Return(env.te),
+					env.cl.EXPECT().AddFilter(true, next),
+					env.cl.EXPECT().RefreshFilters(true),
+				)
+				if err := actionFilters(env.ac); err != nil {
+					t.Fatal(err)
+				}
+			})
+
 			t.Run("should abort after failed added filter", func(t *testing.T) {
 				env := newTestEnv(t)
 				env.ac.cfg.ContinueOnError = false

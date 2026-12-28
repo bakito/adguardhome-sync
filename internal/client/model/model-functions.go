@@ -346,37 +346,34 @@ func (rwe *RewriteEntries) Merge(other *RewriteEntries) (adds, removes, duplicat
 	return adds, removes, duplicates, updates
 }
 
-func MergeFilters(this, other *[]Filter) (adds, updates, removes []Filter) {
-	if this == nil && other == nil {
-		return nil, nil, nil
-	}
+// FilterChanges keeps removals keyed by URL so a move can release its old entry before adding the new one.
+type FilterChanges struct {
+	Add, Update []Filter
+	Remove      map[string]Filter
+}
 
-	current := make(map[string]*Filter)
-
-	if this != nil {
-		for _, fi := range *this {
-			current[fi.Url] = &fi
+func MergeFilters(replica, origin *[]Filter) FilterChanges {
+	var changes FilterChanges
+	if replica != nil {
+		changes.Remove = make(map[string]Filter, len(*replica))
+		for _, f := range *replica {
+			changes.Remove[f.Url] = f
 		}
 	}
 
-	if other != nil {
-		for _, rr := range *other {
-			if c, ok := current[rr.Url]; ok {
-				if !c.Equals(&rr) {
-					updates = append(updates, rr)
+	if origin != nil {
+		for _, f := range *origin {
+			if current, ok := changes.Remove[f.Url]; ok {
+				if !current.Equals(&f) {
+					changes.Update = append(changes.Update, f)
 				}
-				delete(current, rr.Url)
+				delete(changes.Remove, f.Url)
 			} else {
-				adds = append(adds, rr)
+				changes.Add = append(changes.Add, f)
 			}
 		}
 	}
-
-	for _, rr := range current {
-		removes = append(removes, *rr)
-	}
-
-	return adds, updates, removes
+	return changes
 }
 
 // Equals Filter equal check.
