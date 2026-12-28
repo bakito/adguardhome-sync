@@ -1,11 +1,6 @@
 package sync
 
-import (
-	"go.uber.org/zap"
-
-	"github.com/bakito/adguardhome-sync/internal/client"
-	"github.com/bakito/adguardhome-sync/internal/client/model"
-)
+import "github.com/bakito/adguardhome-sync/internal/client/model"
 
 var (
 	actionProfileInfo = func(ac *actionContext) error {
@@ -107,35 +102,24 @@ var (
 			return err
 		}
 
-		if ac.features().Filters.Blacklist {
-			err = syncFilterType(
-				ac.rl,
-				ac.origin.filters.Filters,
-				rf.Filters,
-				false,
-				ac.client,
-				ac.cfg.ContinueOnError,
-			)
-			if err != nil {
+		filters := ac.features().Filters
+		var whitelist model.FilterChanges
+		if filters.Whitelist {
+			whitelist = model.MergeFilters(rf.WhitelistFilters, ac.origin.filters.WhitelistFilters)
+		}
+		if filters.Blacklist {
+			blacklist := model.MergeFilters(rf.Filters, ac.origin.filters.Filters)
+			if err = syncFilterType(ac, false, blacklist, whitelist.Remove); err != nil {
+				return err
+			}
+		}
+		if filters.Whitelist {
+			if err = syncFilterType(ac, true, whitelist, nil); err != nil {
 				return err
 			}
 		}
 
-		if ac.features().Filters.Whitelist {
-			err = syncFilterType(
-				ac.rl,
-				ac.origin.filters.WhitelistFilters,
-				rf.WhitelistFilters,
-				true,
-				ac.client,
-				ac.cfg.ContinueOnError,
-			)
-			if err != nil {
-				return err
-			}
-		}
-
-		if ac.features().Filters.UserRules && !model.EqualsStringSlice(ac.origin.filters.UserRules, rf.UserRules, false) {
+		if filters.UserRules && !model.EqualsStringSlice(ac.origin.filters.UserRules, rf.UserRules, false) {
 			if err = ac.client.SetCustomRules(ac.origin.filters.UserRules); err != nil {
 				return err
 			}
@@ -305,47 +289,59 @@ var (
 	}
 )
 
+func deleteFilter(ac *actionContext, whitelist bool, f model.Filter) error {
+	err := ac.client.DeleteFilter(whitelist, f)
+	if err != nil {
+		ac.rl.With("filter", f.Name, "url", f.Url, "whitelist", whitelist, "error", err).Error("error deleting filter")
+	}
+	return err
+}
+
 func syncFilterType(
-	rl *zap.SugaredLogger,
-	of *[]model.Filter,
-	rFilters *[]model.Filter,
+	ac *actionContext,
 	whitelist bool,
-	replica client.Client,
-	continueOnError bool,
+	changes model.FilterChanges,
+	otherRemovals map[string]model.Filter,
 ) error {
-	fa, fu, fd := model.MergeFilters(rFilters, of)
-
-	for _, f := range fd {
-		if err := replica.DeleteFilter(whitelist, f); err != nil {
-			rl.With("filter", f.Name, "url", f.Url, "whitelist", whitelist, "error", err).Error("error deleting filter")
-			if !continueOnError {
-				return err
-			}
-		}
-	}
-
-	for _, f := range fa {
-		if err := replica.AddFilter(whitelist, f); err != nil {
-			rl.With("filter", f.Name, "url", f.Url, "whitelist", whitelist, "error", err).Error("error adding filter")
-			if !continueOnError {
-				return err
-			}
-		}
-	}
-
-	for _, f := range fu {
-		if err := replica.UpdateFilter(whitelist, f); err != nil {
-			rl.With("filter", f.Name, "url", f.Url, "whitelist", whitelist, "error", err).Error("error updating filter")
-			if !continueOnError {
-				return err
-			}
-		}
-	}
-
-	if len(fa) > 0 || len(fu) > 0 {
-		if err := replica.RefreshFilters(whitelist); err != nil {
+	for _, f := range changes.Remove {
+		if err := deleteFilter(ac, whitelist, f); err != nil && !ac.cfg.ContinueOnError {
 			return err
 		}
+	}
+
+	refresh := len(changes.Update) > 0
+	for _, f := range changes.Add {
+		// AdGuard Home requires unique URLs across both lists. Remove only the
+		// conflicting entry now and leave unrelated removals in their usual order.
+		if old, ok := otherRemovals[f.Url]; ok {
+			delete(otherRemovals, f.Url)
+			if err := deleteFilter(ac, !whitelist, old); err != nil {
+				if !ac.cfg.ContinueOnError {
+					return err
+				}
+				continue
+			}
+		}
+		refresh = true
+		if err := ac.client.AddFilter(whitelist, f); err != nil {
+			ac.rl.With("filter", f.Name, "url", f.Url, "whitelist", whitelist, "error", err).Error("error adding filter")
+			if !ac.cfg.ContinueOnError {
+				return err
+			}
+		}
+	}
+
+	for _, f := range changes.Update {
+		if err := ac.client.UpdateFilter(whitelist, f); err != nil {
+			ac.rl.With("filter", f.Name, "url", f.Url, "whitelist", whitelist, "error", err).Error("error updating filter")
+			if !ac.cfg.ContinueOnError {
+				return err
+			}
+		}
+	}
+
+	if refresh {
+		return ac.client.RefreshFilters(whitelist)
 	}
 	return nil
 }
