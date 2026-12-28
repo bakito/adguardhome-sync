@@ -123,6 +123,9 @@ func Get(configFile string, flags Flags) (*AppConfig, error) {
 	}
 
 	cfg.Replicas, err = enrichReplicasFromEnv(cfg.Replicas)
+	if err != nil {
+		return nil, err
+	}
 
 	if cfg.ClientTimeoutString != "" {
 		cfg.ClientTimeout, err = time.ParseDuration(cfg.ClientTimeoutString)
@@ -131,7 +134,7 @@ func Get(configFile string, flags Flags) (*AppConfig, error) {
 		}
 	}
 
-	return &AppConfig{cfg: cfg, filePath: path, content: content}, err
+	return &AppConfig{cfg: cfg, filePath: path, content: content}, nil
 }
 
 func initialConfig() *types.Config {
