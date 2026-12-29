@@ -43,10 +43,11 @@ var (
 
 func detailedError(resp *resty.Response, err error) error {
 	e := resp.Status()
-	if len(resp.Body()) > 0 {
-		e += fmt.Sprintf("(%s)", string(resp.Body()))
-	}
 	if err != nil {
+		// Transport errors can include the full request URL, including userinfo.
+		if urlErr, ok := errors.AsType[*url.Error](err); ok {
+			err = urlErr.Err
+		}
 		e += ": " + err.Error()
 	}
 	return &Error{
@@ -63,9 +64,9 @@ func New(config types.AdGuardInstance, timeout time.Duration) (Client, error) {
 	} else {
 		apiURL = fmt.Sprintf("%s/%s", config.URL, config.APIPath)
 	}
-	u, err := url.Parse(apiURL)
+	u, err := types.ParseInstanceURL(apiURL)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("invalid instance API URL: %w", err)
 	}
 	u.Path = path.Clean(u.Path)
 	cl := resty.New().SetBaseURL(u.String()).SetDisableWarn(true).SetHeaders(config.RequestHeaders)

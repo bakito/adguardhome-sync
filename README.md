@@ -668,6 +668,10 @@ The following log levels are supported (default: info)
 - warn
 - error
 
+Debug logs include HTTP methods, paths and response status codes. The client omits HTTP bodies and
+the startup configuration log omits custom request headers. Keep `PRINT_CONFIG_ONLY` output private
+because it includes the original configuration and environment variables.
+
 ## Log Format
 
 Default log format is `console`.
@@ -762,6 +766,8 @@ curl -X POST http://localhost:5000/api/v1/sync
 Get the current synchronization and replica status. After checking all instances, the worker reads `syncRunning` once.
 When it is `true`, all replicas report `info`. When it is `false`, each replica reports its own check result.
 The origin always reports its own check result.
+Dashboard links use `webURL` when configured and otherwise default to the instance `url`.
+Sync removes the username and password from both kinds of links.
 
 - **Authentication**: Required (if configured)
 - **Response** (`200 OK`):

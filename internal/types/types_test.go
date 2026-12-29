@@ -36,6 +36,23 @@ func TestAdGuardInstance_Init(t *testing.T) {
 			wantURL:     "https://localhost:3000",
 			wantWebURL:  "https://127.0.0.1:4000",
 		},
+		{
+			name:        "derive the dashboard link without backend credentials",
+			url:         "https://alice:p%40ss@localhost:3000/home",
+			wantHost:    "localhost:3000",
+			wantWebHost: "localhost:3000",
+			wantURL:     "https://alice:p%40ss@localhost:3000/home",
+			wantWebURL:  "https://localhost:3000/home",
+		},
+		{
+			name:        "strip credentials from an explicit dashboard link",
+			url:         "https://localhost:3000",
+			webURL:      "https://bob:pass@[::1]:4000/dashboard",
+			wantHost:    "localhost:3000",
+			wantWebHost: "[::1]:4000",
+			wantURL:     "https://localhost:3000",
+			wantWebURL:  "https://[::1]:4000/dashboard",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -59,6 +76,18 @@ func TestAdGuardInstance_Init(t *testing.T) {
 				t.Errorf("AdGuardInstance.WebURL = %v, want %v", inst.WebURL, tt.wantWebURL)
 			}
 		})
+	}
+}
+
+func TestInvalidInstanceURLs(t *testing.T) {
+	const invalid = "https://alice:pass@localhost:invalid"
+	for _, inst := range []AdGuardInstance{
+		{URL: invalid},
+		{URL: "https://localhost", WebURL: invalid},
+	} {
+		if err := inst.Init(); err == nil || strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "pass") {
+			t.Errorf("Init() error = %v, want a parse error without credentials", err)
+		}
 	}
 }
 
@@ -106,7 +135,11 @@ func TestConfig_UniqueReplicas(t *testing.T) {
 
 func TestConfig_mask(t *testing.T) {
 	cfg := Config{
-		Origin: &AdGuardInstance{},
+		Origin: &AdGuardInstance{
+			URL:            "https://alice:pass@origin.example",
+			WebURL:         "https://bob:pass@web.example/home",
+			RequestHeaders: map[string]string{"X-Custom": "header-value"},
+		},
 		Replicas: []Replica{
 			{URL: "a", Username: "user", Password: "pass", Cookie: "cookie"},
 		},
@@ -114,6 +147,15 @@ func TestConfig_mask(t *testing.T) {
 		API:     API{Username: "user", Password: "pass"},
 	}
 	masked := cfg.mask()
+	if masked.Origin.URL != "https://origin.example" || masked.Origin.WebURL != "https://web.example/home" {
+		t.Error("expected credential-free URLs in the logged config")
+	}
+	if len(masked.Origin.RequestHeaders) != 0 {
+		t.Error("custom headers should be omitted from the logged config")
+	}
+	if cfg.Origin.RequestHeaders["X-Custom"] != "header-value" || cfg.Origin.URL != "https://alice:pass@origin.example" {
+		t.Error("masking must leave backend credentials intact")
+	}
 	if masked.Replicas[0].Username != "u**r" {
 		t.Errorf("masked.Replicas[0].Username = %v, want u**r", masked.Replicas[0].Username)
 	}

@@ -155,7 +155,7 @@ func (w *worker) getStatus(inst types.AdGuardInstance) replicaStatus {
 
 	oc, err := w.createClient(inst, w.cfg.ClientTimeout)
 	if err != nil {
-		l.With("error", err, "url", w.cfg.Origin.URL).Error("Error creating origin client")
+		l.With("error", err, "host", inst.Host).Error("Error creating status client")
 		st.Status = StatusDanger
 		st.Error = err.Error()
 		return st
@@ -188,7 +188,7 @@ func (w *worker) sync() {
 
 	oc, err := w.createClient(*w.cfg.Origin, w.cfg.ClientTimeout)
 	if err != nil {
-		l.With("error", err, "url", w.cfg.Origin.URL).Error("Error creating origin client")
+		l.With("error", err, "host", w.cfg.Origin.Host).Error("Error creating origin client")
 		return
 	}
 
@@ -314,7 +314,7 @@ func (w *worker) sync() {
 func (w *worker) syncTo(l *zap.SugaredLogger, o *origin, replica types.Replica) {
 	rc, err := w.createClient(replica.Instance(), w.cfg.ClientTimeout)
 	if err != nil {
-		l.With("error", err, "url", replica.URL).Error("Error creating replica client")
+		l.With("error", err, "host", replica.Host).Error("Error creating replica client")
 		return
 	}
 

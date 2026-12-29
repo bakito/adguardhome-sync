@@ -3,6 +3,7 @@
 package types
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -221,30 +222,51 @@ func (i *AdGuardInstance) Key() string {
 	return fmt.Sprintf("%s#%s", i.URL, i.APIPath)
 }
 
-// Mask maks username and password.
+// Mask removes instance credentials from the copy used for logging.
 func (i *AdGuardInstance) Mask() {
 	i.Username = mask(i.Username)
 	i.Password = mask(i.Password)
 	i.Cookie = mask(i.Cookie)
+	i.RequestHeaders = nil
+	i.URL = maskedURL(i.URL)
+	i.WebURL = maskedURL(i.WebURL)
+}
+
+func maskedURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	u.User = nil
+	return u.String()
+}
+
+// ParseInstanceURL keeps the input URL out of parse errors shown to operators.
+func ParseInstanceURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if parseErr, ok := errors.AsType[*url.Error](err); ok {
+		parseErr.URL = "[redacted]"
+	}
+	return u, err
 }
 
 func (i *AdGuardInstance) Init() error {
-	u, err := url.Parse(i.URL)
+	u, err := ParseInstanceURL(i.URL)
 	if err != nil {
-		return err
+		return fmt.Errorf("invalid instance URL: %w", err)
 	}
 	i.Host = u.Host
 
-	if i.WebURL == "" {
-		i.WebHost = i.Host
-		i.WebURL = i.URL
-	} else {
-		u, err := url.Parse(i.WebURL)
+	if i.WebURL != "" {
+		u, err = ParseInstanceURL(i.WebURL)
 		if err != nil {
-			return err
+			return fmt.Errorf("invalid instance web URL: %w", err)
 		}
-		i.WebHost = u.Host
 	}
+	// Only the backend client needs URL credentials. The dashboard gets a public link.
+	u.User = nil
+	i.WebHost = u.Host
+	i.WebURL = u.String()
 	return nil
 }
 
