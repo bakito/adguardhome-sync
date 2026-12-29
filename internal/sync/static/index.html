@@ -6,6 +6,7 @@
     <title>AdGuard Home Sync</title>
     <link rel="icon" href="favicon.ico">
     <link rel="icon" type="image/svg+xml" href="logo.svg">
+    <script src="lib/theme.js"></script>
     <link rel="stylesheet" href="lib/dashboard.css">
     <link rel="stylesheet" href="lib/logs.css">
     <script defer src="lib/logs.js"></script>
@@ -23,14 +24,17 @@
                 <svg aria-hidden="true"><use href="#book-icon"/></svg>
                 <span>Documentation</span>
             </a>
-            <a href="https://github.com/bakito/adguardhome-sync" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository" title="GitHub repository">
-                <svg aria-hidden="true"><use href="#github-icon"/></svg>
-            </a>
+            {{template "github-link"}}
         </nav>
-        <button type="button" class="button icon-button" id="theme" aria-label="Toggle dark mode">
-            <svg class="sun" aria-hidden="true"><use href="#sun-icon"/></svg>
-            <svg class="moon" aria-hidden="true"><use href="#moon-icon"/></svg>
-        </button>
+        {{template "theme-button"}}
+        {{if .SignedIn}}
+        <form method="post" action="logout" id="logout">
+            <button type="submit" class="button" aria-label="Sign out" title="Sign out">
+                <svg aria-hidden="true"><use href="#logout-icon"/></svg>
+                <span>Sign out</span>
+            </button>
+        </form>
+        {{end}}
     </div>
 </header>
 <main class="container">
@@ -99,4 +103,17 @@
         <span></span>
     </span>
     <p class="issue">{{.Error}}</p>
+{{end}}
+
+{{define "github-link"}}
+<a href="https://github.com/bakito/adguardhome-sync" target="_blank" tabindex="0" rel="noopener noreferrer" aria-label="GitHub repository" title="GitHub repository">
+    <svg aria-hidden="true"><use href="#github-icon"/></svg>
+</a>
+{{end}}
+
+{{define "theme-button"}}
+<button type="button" class="button icon-button" id="theme" aria-label="Toggle dark mode" hidden>
+    <svg class="sun" aria-hidden="true"><use href="#sun-icon"/></svg>
+    <svg class="moon" aria-hidden="true"><use href="#moon-icon"/></svg>
+</button>
 {{end}}

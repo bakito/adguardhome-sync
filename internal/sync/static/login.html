@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-theme="{{if .DarkMode}}dark{{else}}light{{end}}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in to AdGuard Home Sync</title>
+    <link rel="icon" href="favicon.ico">
+    <link rel="icon" type="image/svg+xml" href="logo.svg">
+    <script src="lib/theme.js"></script>
+    <link rel="stylesheet" href="lib/login.css">
+    <script src="lib/login.js"></script>
+</head>
+<body>
+{{template "icons.html"}}
+<main>
+    <img src="logo.svg" width="52" height="52" alt="">
+    <h1 id="login-title">Sign in to <span>AdGuard Home Sync</span></h1>
+    <form method="post" action="login" aria-labelledby="login-title"{{if .Error}} aria-describedby="login-error"{{end}}>
+        {{if .Error}}
+        <p id="login-error" role="alert">{{.Error}}</p>
+        {{end}}
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none"
+               spellcheck="false" autocorrect="off" required>
+        <label for="password">Password</label>
+        <div class="password-field">
+            <input id="password" name="password" type="password" autocomplete="current-password"
+                   autocapitalize="none" spellcheck="false" autocorrect="off" required>
+            <button type="button" id="toggle-password" aria-controls="password" aria-label="Show password" hidden>
+                <svg class="show" aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg class="hide" aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M3 3l18 18M6.3 6.3A17 17 0 0 0 2 12s3.5 7 10 7c2.1 0 4-.8 5.7-1.7M10 5.2C17.7 3.6 22 12 22 12a17 17 0 0 1-2.1 3.1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>
+                </svg>
+            </button>
+        </div>
+        <button type="submit">Sign in</button>
+    </form>
+    <nav aria-label="Resources and appearance">
+        {{template "github-link"}}
+        {{template "theme-button"}}
+    </nav>
+</main>
+</body>
+</html>

@@ -1,8 +1,5 @@
 (() => {
     const byId = id => document.getElementById(id);
-    const root = document.documentElement;
-    const theme = byId("theme");
-    const themeKey = "adguardhome-sync.theme:" + location.pathname;
     const sync = byId("sync");
     const refresh = byId("refresh");
     const instances = byId("instances");
@@ -13,6 +10,23 @@
     let notificationTimer;
     let running = instances.dataset.running === "true";
     let recheck;
+    let redirecting = false;
+
+    window.syncRequest = async (path, method = "GET") => {
+        if (redirecting) throw new Error();
+        const response = await fetch("api/v1/" + path, {
+            method, cache: "no-store", headers: {"X-Requested-With": "fetch"},
+        });
+        if (response.status === 401 && byId("logout") && !redirecting) {
+            redirecting = true;
+            location.replace("login");
+        }
+        if (!response.ok) throw new Error();
+        return response;
+    };
+    window.addEventListener("pageshow", event => {
+        if (event.persisted && byId("logout")) location.reload();
+    });
 
     window.notify = message => {
         const box = byId("notification");
@@ -20,24 +34,6 @@
         box.textContent = message;
         notificationTimer = setTimeout(() => { box.textContent = ""; }, 4500);
     };
-
-    function setTheme(value) {
-        root.dataset.theme = value;
-        theme.title = value === "dark" ? "Switch to light mode" : "Switch to dark mode";
-        theme.setAttribute("aria-label", theme.title);
-    }
-
-    try {
-        const saved = localStorage.getItem(themeKey);
-        if (saved === "dark" || saved === "light") root.dataset.theme = saved;
-    } catch { /* Storage is optional. */ }
-    setTheme(root.dataset.theme);
-    theme.addEventListener("click", () => {
-        setTheme(root.dataset.theme === "dark" ? "light" : "dark");
-        try {
-            localStorage.setItem(themeKey, root.dataset.theme);
-        } catch { /* Keep this selection for the current page. */ }
-    });
 
     function renderNode(node, instance) {
         const state = node.querySelector(".state");
@@ -86,8 +82,7 @@
     }
 
     async function updateStatus() {
-        const response = await fetch("api/v1/status", {cache: "no-store"});
-        if (!response.ok) throw new Error();
+        const response = await window.syncRequest("status");
         const status = await response.json();
         const data = [status.origin, ...(status.replicas || [])];
         if (typeof status.syncRunning !== "boolean" || data.some(item => !item?.host || !item.status)) {
@@ -126,8 +121,7 @@
             showStatus(true);
             try {
                 // The endpoint waits for the worker. HTTP 200 does not guarantee every replica succeeded.
-                const response = await fetch("api/v1/sync", {method: "POST"});
-                if (!response.ok) throw new Error();
+                await window.syncRequest("sync", "POST");
             } catch {
                 message = "Couldn’t confirm the sync request. Check the activity log before retrying.";
             }

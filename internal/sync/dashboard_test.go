@@ -43,7 +43,7 @@ func TestWorker_handleRoot(t *testing.T) {
 			r.SetHTMLTemplate(static.Template())
 			group := r.Group("/sync")
 			group.GET("/", env.w.handleRoot)
-			static.HandleResources(group)
+			static.HandleResources(group, group)
 
 			page := dashboardGET(t, r, "/sync/", "text/html")
 			for _, want := range []string{
@@ -73,6 +73,7 @@ func TestWorker_handleRoot(t *testing.T) {
 			for path, contentType := range map[string]string{
 				"logo.svg":          "image/svg+xml",
 				"favicon.ico":       "image/x-icon",
+				"lib/theme.js":      "application/javascript",
 				"lib/dashboard.css": "text/css",
 				"lib/dashboard.js":  "application/javascript",
 				"lib/logs.css":      "text/css",
