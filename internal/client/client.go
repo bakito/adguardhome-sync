@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -111,6 +112,7 @@ func New(config types.AdGuardInstance, timeout time.Duration) (Client, error) {
 type Client interface {
 	Host() string
 	Status() (*model.ServerStatus, error)
+	StatusContext(ctx context.Context) (*model.ServerStatus, error)
 	Stats() (*model.Stats, error)
 	QueryLog(limit int) (*model.QueryLog, error)
 	ToggleProtection(enable bool) error
@@ -181,8 +183,12 @@ func contentType(resp *resty.Response) string {
 }
 
 func (cl *client) Status() (*model.ServerStatus, error) {
+	return cl.StatusContext(context.Background())
+}
+
+func (cl *client) StatusContext(ctx context.Context) (*model.ServerStatus, error) {
 	status := &model.ServerStatus{}
-	err := cl.doGet(cl.client.R().EnableTrace().SetResult(status), "status")
+	err := cl.doGet(cl.client.R().SetContext(ctx).EnableTrace().SetResult(status), "status")
 	cl.version = status.Version
 	return status, err
 }

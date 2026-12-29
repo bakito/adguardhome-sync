@@ -53,20 +53,10 @@ func (*worker) handleLivez(c *gin.Context) {
 }
 
 func (w *worker) handleReadyz(c *gin.Context) {
-	status := w.status()
-
-	if status.Origin.Status != StatusSuccess {
+	if !w.ready(c.Request.Context()) {
 		c.Status(http.StatusServiceUnavailable)
 		return
 	}
-
-	for _, replica := range status.Replicas {
-		if replica.Status != StatusSuccess && replica.Status != StatusInfo {
-			c.Status(http.StatusServiceUnavailable)
-			return
-		}
-	}
-
 	c.Status(http.StatusOK)
 }
 
