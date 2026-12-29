@@ -877,6 +877,13 @@ and upstream response times) exports at most 100 series per host. A new
 sample replaces that host's previous list, so entries that drop out disappear
 from `/metrics`.
 
+`adguard_query_types` counts queries by question type in each host's latest
+query log sample. A query counts once whether it returns zero, one or many
+answer records. Sync requests up to `api.metrics.queryLogLimit` entries
+(default 10,000). Types that leave the sample disappear from `/metrics`.
+An empty sample clears that host's counts. If the query log request fails,
+the last successful sample remains.
+
 If enabled, the following metrics are available:
 
 <!-- metrics-doc-start -->
@@ -893,7 +900,7 @@ If enabled, the following metrics are available:
 | adguard_num_replaced_safebrowsing | This represent the number of domains blocked (safe browsing) |
 | adguard_num_replaced_safesearch | This represent the number of domains blocked (safe search) |
 | adguard_protection_enabled | This represent if Adguard Protection is enabled |
-| adguard_query_types | This represent the DNS query types |
+| adguard_query_types | Number of DNS queries by question type in the latest query log sample |
 | adguard_running | This represent if Adguard is running |
 | adguard_top_blocked_domains | This represent the top bloacked domains |
 | adguard_top_clients | This represent the top clients |

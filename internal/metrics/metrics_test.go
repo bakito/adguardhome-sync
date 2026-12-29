@@ -13,15 +13,11 @@ import (
 
 func TestUpdateInstances_dnsQueries(t *testing.T) {
 	dnsQueries.Reset()
-	queryTypes.Reset()
 	UpdateInstances(InstanceMetricsList{Metrics: []InstanceMetrics{
 		{
 			HostName: "foo",
 			Status:   &model.ServerStatus{Running: true, ProtectionEnabled: true},
 			Stats:    &model.Stats{NumDnsQueries: new(100)},
-			QueryLog: &model.QueryLog{Data: &[]model.QueryLogItem{
-				{Answer: &[]model.DnsAnswer{{Type: new("A")}, {Type: new("A")}}},
-			}},
 		},
 		{HostName: "bar", Status: &model.ServerStatus{}, Stats: &model.Stats{NumDnsQueries: new(200)}},
 	}})
@@ -31,8 +27,76 @@ func TestUpdateInstances_dnsQueries(t *testing.T) {
 			t.Errorf("dns_queries for %s = %v, want %v", host, got, want)
 		}
 	}
-	if got := testutil.ToFloat64(queryTypes.WithLabelValues("foo", "A")); got != 2 {
-		t.Errorf("A records for foo = %v, want 2", got)
+}
+
+func TestUpdateInstances_queryTypes(t *testing.T) {
+	queryTypes.Reset()
+	t.Cleanup(queryTypes.Reset)
+
+	sample := func(host string, items ...model.QueryLogItem) InstanceMetrics {
+		return InstanceMetrics{
+			HostName: host, Status: &model.ServerStatus{}, Stats: &model.Stats{},
+			QueryLog: &model.QueryLog{Data: &items},
+		}
+	}
+	check := func(want map[[2]string]float64) {
+		t.Helper()
+		if got := testutil.CollectAndCount(queryTypes); got != len(want) {
+			t.Errorf("got %d query type series, want %d", got, len(want))
+		}
+		for labels, count := range want {
+			if got := testutil.ToFloat64(queryTypes.WithLabelValues(labels[0], labels[1])); got != count {
+				t.Errorf("query types %v = %v, want %v", labels, got, count)
+			}
+		}
+	}
+
+	a := model.QueryLogItem{
+		Question: &model.DnsQuestion{Type: new("A")},
+		Answer:   &[]model.DnsAnswer{{Type: new("CNAME")}, {Type: new("A")}, {Type: new("A")}},
+	}
+	aaaa := model.QueryLogItem{Question: &model.DnsQuestion{Type: new("AAAA")}}
+	UpdateInstances(InstanceMetricsList{Metrics: []InstanceMetrics{
+		sample("foo", model.QueryLogItem{}, a, aaaa, aaaa),
+		sample("bar", a),
+	}})
+	check(map[[2]string]float64{{"foo", "A"}: 1, {"foo", "AAAA"}: 2, {"bar", "A"}: 1})
+
+	// A smaller sample replaces just that host's previous counts.
+	UpdateInstances(InstanceMetricsList{Metrics: []InstanceMetrics{sample("foo", aaaa)}})
+	check(map[[2]string]float64{{"foo", "AAAA"}: 1, {"bar", "A"}: 1})
+
+	// An unavailable sample preserves the last counts. A successful empty one clears them.
+	missing := sample("bar")
+	missing.QueryLog = nil
+	UpdateInstances(InstanceMetricsList{Metrics: []InstanceMetrics{sample("foo"), missing}})
+	check(map[[2]string]float64{{"bar", "A"}: 1})
+	missing.QueryLog = &model.QueryLog{}
+	UpdateInstances(InstanceMetricsList{Metrics: []InstanceMetrics{missing}})
+	check(map[[2]string]float64{{"bar", "A"}: 1})
+
+	UpdateInstances(InstanceMetricsList{Metrics: []InstanceMetrics{sample("bar",
+		model.QueryLogItem{Answer: &[]model.DnsAnswer{{Type: new("A")}}},
+		model.QueryLogItem{Question: &model.DnsQuestion{}},
+		model.QueryLogItem{Question: &model.DnsQuestion{Type: new("")}},
+	)}})
+	check(nil)
+}
+
+func TestUpdateInstances_queryTypesNotLimitedByTopLists(t *testing.T) {
+	queryTypes.Reset()
+	t.Cleanup(queryTypes.Reset)
+
+	items := make([]model.QueryLogItem, maxTopLabels+1)
+	for i := range items {
+		items[i].Question = &model.DnsQuestion{Type: new("TYPE" + strconv.Itoa(65280+i))}
+	}
+	UpdateInstances(InstanceMetricsList{Metrics: []InstanceMetrics{{
+		HostName: "foo", Status: &model.ServerStatus{}, Stats: &model.Stats{},
+		QueryLog: &model.QueryLog{Data: &items},
+	}}})
+	if got := testutil.CollectAndCount(queryTypes); got != len(items) {
+		t.Errorf("query types = %d, want %d", got, len(items))
 	}
 }
 
@@ -91,7 +155,7 @@ func TestUpdateInstances_topUpstreams(t *testing.T) {
 }
 
 func TestUpdateInstances_replaceTopLists(t *testing.T) {
-	gauges := map[string]*topGauge{
+	gauges := map[string]*snapshotGauge{
 		"queries":       topQueries,
 		"blocked":       topBlocked,
 		"clients":       topClients,
@@ -140,26 +204,26 @@ func TestUpdateInstances_replaceTopLists(t *testing.T) {
 }
 
 func TestTopGaugeLimit(t *testing.T) {
-	g := newTopGauge(prometheus.GaugeOpts{Name: "top_test", Help: "Test metric"}, "domain")
+	g := newSnapshotGauge(prometheus.GaugeOpts{Name: "top_test", Help: "Test metric"}, "domain")
 	values := make(map[string]float32)
 	for i := range maxTopLabels + 1 {
 		values[strconv.Itoa(i)] = float32(i)
 	}
-	g.replace("foo", &[]model.TopArrayEntry{{AdditionalProperties: values}})
+	g.replaceTop("foo", &[]model.TopArrayEntry{{AdditionalProperties: values}})
 	if got := testutil.CollectAndCount(g); got != maxTopLabels {
 		t.Errorf("top labels = %d, want %d", got, maxTopLabels)
 	}
 }
 
 func TestTopGaugeConcurrentCollection(t *testing.T) {
-	g := newTopGauge(prometheus.GaugeOpts{Name: "top_test", Help: "Test metric"}, "domain")
+	g := newSnapshotGauge(prometheus.GaugeOpts{Name: "top_test", Help: "Test metric"}, "domain")
 	entries := &[]model.TopArrayEntry{{AdditionalProperties: map[string]float32{"one": 1, "two": 2}}}
-	g.replace("foo", entries)
+	g.replaceTop("foo", entries)
 
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for range 100 {
-			g.replace("foo", entries)
+			g.replaceTop("foo", entries)
 		}
 	})
 	for range 100 {

@@ -73,7 +73,7 @@ var (
 	)
 
 	// topQueries - The number of top queries.
-	topQueries = newTopGauge(
+	topQueries = newSnapshotGauge(
 		prometheus.GaugeOpts{
 			Name:      "top_queried_domains",
 			Namespace: "adguard",
@@ -83,7 +83,7 @@ var (
 	)
 
 	// topBlocked - The number of top domains blocked.
-	topBlocked = newTopGauge(
+	topBlocked = newSnapshotGauge(
 		prometheus.GaugeOpts{
 			Name:      "top_blocked_domains",
 			Namespace: "adguard",
@@ -93,7 +93,7 @@ var (
 	)
 
 	// topClients - The number of top clients.
-	topClients = newTopGauge(
+	topClients = newSnapshotGauge(
 		prometheus.GaugeOpts{
 			Name:      "top_clients",
 			Namespace: "adguard",
@@ -103,7 +103,7 @@ var (
 	)
 
 	// topUpstreams - The number of responses per top upstream.
-	topUpstreams = newTopGauge(
+	topUpstreams = newSnapshotGauge(
 		prometheus.GaugeOpts{
 			Name:      "top_upstreams",
 			Namespace: "adguard",
@@ -113,7 +113,7 @@ var (
 	)
 
 	// avgUpstreamResponseTime - The average response time per upstream.
-	avgUpstreamResponseTime = newTopGauge(
+	avgUpstreamResponseTime = newSnapshotGauge(
 		prometheus.GaugeOpts{
 			Name:      "average_upstream_response_time",
 			Namespace: "adguard",
@@ -122,14 +122,14 @@ var (
 		"upstream",
 	)
 
-	// queryTypes - The type of DNS Queries (A, AAAA...)
-	queryTypes = prometheus.NewGaugeVec(
+	// queryTypes counts questions in the sampled query log.
+	queryTypes = newSnapshotGauge(
 		prometheus.GaugeOpts{
 			Name:      "query_types",
 			Namespace: "adguard",
-			Help:      "This represent the DNS query types",
+			Help:      "Number of DNS queries by question type in the latest query log sample",
 		},
-		[]string{"hostname", "type"},
+		"type",
 	)
 
 	// running - If Adguard is running.
@@ -268,32 +268,31 @@ func updateMetrics(im InstanceMetrics) {
 	safeBrowsingFiltering.WithLabelValues(im.HostName).Set(safeMetric(im.Stats.NumReplacedSafebrowsing))
 	safeSearchFiltering.WithLabelValues(im.HostName).Set(safeMetric(im.Stats.NumReplacedSafesearch))
 
-	topQueries.replace(im.HostName, im.Stats.TopQueriedDomains)
-	topBlocked.replace(im.HostName, im.Stats.TopBlockedDomains)
-	topClients.replace(im.HostName, im.Stats.TopClients)
-	topUpstreams.replace(im.HostName, im.Stats.TopUpstreamsResponses)
-	avgUpstreamResponseTime.replace(im.HostName, im.Stats.TopUpstreamsAvgTime)
+	topQueries.replaceTop(im.HostName, im.Stats.TopQueriedDomains)
+	topBlocked.replaceTop(im.HostName, im.Stats.TopBlockedDomains)
+	topClients.replaceTop(im.HostName, im.Stats.TopClients)
+	topUpstreams.replaceTop(im.HostName, im.Stats.TopUpstreamsResponses)
+	avgUpstreamResponseTime.replaceTop(im.HostName, im.Stats.TopUpstreamsAvgTime)
 
-	// LogQuery
-	m := make(map[string]int)
-	if im.QueryLog != nil && im.QueryLog.Data != nil {
-		logdata := *im.QueryLog.Data
-		for _, ld := range logdata {
-			if ld.Answer != nil {
-				dnsanswer := *ld.Answer
-				if len(dnsanswer) > 0 {
-					for _, dnsa := range dnsanswer {
-						dnsType := *dnsa.Type
-						m[dnsType]++
-					}
-				}
-			}
+	// An unavailable log leaves the last successful sample intact.
+	if im.QueryLog == nil || im.QueryLog.Data == nil {
+		return
+	}
+
+	// A question may have zero or many answers, including records of other types.
+	counts := make(map[string]int)
+	items := *im.QueryLog.Data
+	for i := range items {
+		q := items[i].Question
+		if q != nil && q.Type != nil && *q.Type != "" {
+			counts[*q.Type]++
 		}
 	}
-
-	for key, value := range m {
-		queryTypes.WithLabelValues(im.HostName, key).Set(float64(value))
-	}
+	queryTypes.replace(im.HostName, func() {
+		for typ, count := range counts {
+			queryTypes.WithLabelValues(im.HostName, typ).Set(float64(count))
+		}
+	})
 }
 
 type InstanceMetricsList struct {
