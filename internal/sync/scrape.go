@@ -39,7 +39,7 @@ func (w *worker) getMetrics(inst types.AdGuardInstance) metrics.InstanceMetrics 
 	var im metrics.InstanceMetrics
 	client, err := w.createClient(inst, w.cfg.ClientTimeout)
 	if err != nil {
-		l.With("error", err, "url", w.cfg.Origin.URL).Error("Error creating origin client")
+		l.With("error", err, "host", inst.Host).Error("Error creating metrics client")
 		return im
 	}
 
