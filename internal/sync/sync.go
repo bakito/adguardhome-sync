@@ -115,6 +115,7 @@ func runOnStartAsync(cfg *types.Config, w *worker) {
 type worker struct {
 	cfg          *types.Config
 	running      atomic.Bool
+	readiness    readinessCache
 	cron         *cron.Cron
 	createClient func(instance types.AdGuardInstance, timeout time.Duration) (client.Client, error)
 }

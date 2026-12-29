@@ -12,6 +12,7 @@
 package client
 
 import (
+	context "context"
 	reflect "reflect"
 
 	model "github.com/bakito/adguardhome-sync/internal/client/model"
@@ -611,6 +612,21 @@ func (m *MockClient) Status() (*model.ServerStatus, error) {
 func (mr *MockClientMockRecorder) Status() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Status", reflect.TypeOf((*MockClient)(nil).Status))
+}
+
+// StatusContext mocks base method.
+func (m *MockClient) StatusContext(ctx context.Context) (*model.ServerStatus, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "StatusContext", ctx)
+	ret0, _ := ret[0].(*model.ServerStatus)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// StatusContext indicates an expected call of StatusContext.
+func (mr *MockClientMockRecorder) StatusContext(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "StatusContext", reflect.TypeOf((*MockClient)(nil).StatusContext), ctx)
 }
 
 // TLSConfig mocks base method.

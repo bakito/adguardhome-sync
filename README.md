@@ -725,6 +725,9 @@ adguardhome-sync healthcheck
 **`GET /readyz`** | **`HEAD /readyz`** (alias: `/readiness`)
 
 Check the current status of the origin and replicas. During a sync, only the origin needs to be reachable.
+Both methods and paths share one check at a time and reuse the result for one second.
+The entire check has a four-second deadline, even when no HTTP client timeout is configured.
+Shorter configured timeouts still apply to each request.
 
 - **Authentication**: Not required
 - **Response**:

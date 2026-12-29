@@ -1,6 +1,7 @@
 package client_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -168,6 +169,21 @@ func TestClient_Filter(t *testing.T) {
 }
 
 func TestClient_Status(t *testing.T) {
+	t.Run("should respect a canceled context", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+			t.Error("sent a canceled request")
+		}))
+		defer ts.Close()
+		cl, err := client.New(types.AdGuardInstance{URL: ts.URL}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := cl.StatusContext(ctx); err == nil {
+			t.Error("expected canceled status request to fail")
+		}
+	})
 	t.Run("should read status", func(t *testing.T) {
 		ts, cl := ClientGet(t, "status.json", "/status")
 		defer ts.Close()

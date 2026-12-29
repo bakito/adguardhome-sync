@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	gm "go.uber.org/mock/gomock"
 
 	"github.com/bakito/adguardhome-sync/internal/client/model"
 	"github.com/bakito/adguardhome-sync/internal/types"
@@ -25,6 +26,7 @@ func newLoginTestRouter(t *testing.T, api types.API) http.Handler {
 	env.w.cfg.Origin = &types.AdGuardInstance{WebHost: "origin.test", WebURL: "https://origin.test/"}
 	env.w.cfg.Replicas = []types.Replica{{WebHost: "replica.test", WebURL: "https://replica.test/"}}
 	env.cl.EXPECT().Status().Return(&model.ServerStatus{ProtectionEnabled: true}, nil).AnyTimes()
+	env.cl.EXPECT().StatusContext(gm.Any()).Return(&model.ServerStatus{}, nil).AnyTimes()
 	return env.w.router()
 }
 
