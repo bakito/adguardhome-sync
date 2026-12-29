@@ -236,6 +236,25 @@ func TestSync(t *testing.T) {
 					t.Errorf("actionRewriteEntries() error = %v, want nil", err)
 				}
 			})
+			t.Run("should delete duplicates before restoring the first source entry", func(t *testing.T) {
+				env := newTestEnv(t)
+				enabled := model.RewriteEntry{Domain: &domain, Answer: &answer, Enabled: new(true)}
+				disabled := enabled
+				disabled.Enabled = new(false)
+				other := enabled
+				other.Answer = new("192.0.2.2")
+				replica := model.RewriteEntries{enabled, other, enabled, enabled}
+				env.ac.origin.rewriteEntries = &model.RewriteEntries{other, disabled, enabled}
+				gm.InOrder(
+					env.cl.EXPECT().RewriteEntries().Return(&replica, nil),
+					env.cl.EXPECT().DeleteRewriteEntries(model.RewriteEntries{enabled}),
+					env.cl.EXPECT().AddRewriteEntries(model.RewriteEntries{disabled}),
+					env.cl.EXPECT().UpdateRewriteEntries(),
+				)
+				if err := actionRewriteEntries(env.ac); err != nil {
+					t.Fatal(err)
+				}
+			})
 			t.Run("should return error when error on RewriteEntries()", func(t *testing.T) {
 				env := newTestEnv(t)
 				env.ac.origin.rewriteEntries = &reO
