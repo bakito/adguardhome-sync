@@ -689,7 +689,7 @@ func TestRewriteEntries_Merge(t *testing.T) {
 		replicaRE   model.RewriteEntries
 		wantAdded   int
 		wantRemoved int
-		wantDeleted int
+		wantSkipped int
 		wantUpdated int
 	}{
 		{
@@ -710,16 +710,30 @@ func TestRewriteEntries_Merge(t *testing.T) {
 			replicaRE: model.RewriteEntries{{Domain: &domain}},
 		},
 		{
-			name:        "should remove target duplicate",
+			name:        "should restore the desired rewrite after deleting target duplicates",
 			originRE:    model.RewriteEntries{{Domain: &domain}},
 			replicaRE:   model.RewriteEntries{{Domain: &domain}, {Domain: &domain}},
+			wantAdded:   1,
 			wantRemoved: 1,
 		},
 		{
-			name:        "should remove target duplicate",
+			name:        "should delete unwanted target duplicates only once",
+			replicaRE:   model.RewriteEntries{{Domain: &domain}, {Domain: &domain}, {Domain: &domain}},
+			wantRemoved: 1,
+		},
+		{
+			name:        "should skip a source duplicate",
 			originRE:    model.RewriteEntries{{Domain: &domain}, {Domain: &domain}},
 			replicaRE:   model.RewriteEntries{{Domain: &domain}},
-			wantDeleted: 1,
+			wantSkipped: 1,
+		},
+		{
+			name:        "should restore only one rewrite when both sides have duplicates",
+			originRE:    model.RewriteEntries{{Domain: &domain}, {Domain: &domain}},
+			replicaRE:   model.RewriteEntries{{Domain: &domain}, {Domain: &domain}},
+			wantAdded:   1,
+			wantRemoved: 1,
+			wantSkipped: 1,
 		},
 		{
 			name:        "should update a changed",
@@ -738,8 +752,8 @@ func TestRewriteEntries_Merge(t *testing.T) {
 			if len(r) != tt.wantRemoved {
 				t.Errorf("removed = %d, want %d", len(r), tt.wantRemoved)
 			}
-			if len(d) != tt.wantDeleted {
-				t.Errorf("deleted = %d, want %d", len(d), tt.wantDeleted)
+			if len(d) != tt.wantSkipped {
+				t.Errorf("skipped = %d, want %d", len(d), tt.wantSkipped)
 			}
 			if len(u) != tt.wantUpdated {
 				t.Errorf("updated = %d, want %d", len(u), tt.wantUpdated)

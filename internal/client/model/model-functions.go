@@ -319,41 +319,45 @@ type (
 
 // Merge RewriteEntries.
 func (rwe *RewriteEntries) Merge(other *RewriteEntries) (adds, removes, duplicates RewriteEntries, updates RewriteUpdates) {
-	current := make(map[string]RewriteEntry)
-
-	processed := make(map[string]bool)
+	type replicaEntry struct {
+		entry     RewriteEntry
+		duplicate bool
+	}
+	current := make(map[string]replicaEntry, len(*rwe))
 	for _, rr := range *rwe {
-		if _, ok := processed[rr.Key()]; !ok {
-			current[rr.Key()] = rr
-			processed[rr.Key()] = true
-		} else {
-			// remove duplicate
-			removes = append(removes, rr)
-		}
+		key := rr.Key()
+		_, exists := current[key]
+		current[key] = replicaEntry{entry: rr, duplicate: exists}
 	}
 
+	seen := make(map[string]bool, len(*other))
 	for _, rr := range *other {
-		if cr, ok := current[rr.Key()]; ok {
-			delete(current, rr.Key())
-			if cr.Enabled != nil && (rr.Enabled == nil || *rr.Enabled != *cr.Enabled) {
-				updates = append(updates, RewriteUpdate{
-					Target: &cr,
-					Update: &rr,
-				})
-			}
-		} else {
-			if _, ok := processed[rr.Key()]; !ok {
-				adds = append(adds, rr)
-				processed[rr.Key()] = true
-			} else {
-				//	skip duplicate
-				duplicates = append(duplicates, rr)
-			}
+		key := rr.Key()
+		if seen[key] {
+			duplicates = append(duplicates, rr)
+			continue
+		}
+		seen[key] = true
+
+		cr, ok := current[key]
+		if !ok || cr.duplicate {
+			// AdGuard Home deletes all matching domain/answer pairs at once.
+			// Leave duplicate keys in current for removal and restore the desired entry once.
+			adds = append(adds, rr)
+			continue
+		}
+
+		delete(current, key)
+		if cr.entry.Enabled != nil && (rr.Enabled == nil || *rr.Enabled != *cr.entry.Enabled) {
+			updates = append(updates, RewriteUpdate{
+				Target: &cr.entry,
+				Update: &rr,
+			})
 		}
 	}
 
 	for _, rr := range current {
-		removes = append(removes, rr)
+		removes = append(removes, rr.entry)
 	}
 
 	return adds, removes, duplicates, updates
