@@ -9,8 +9,6 @@ import (
 	"github.com/bakito/adguardhome-sync/internal/log"
 )
 
-const StatsTotal = "total"
-
 var (
 	l = log.GetLogger("metrics")
 
@@ -75,53 +73,53 @@ var (
 	)
 
 	// topQueries - The number of top queries.
-	topQueries = prometheus.NewGaugeVec(
+	topQueries = newTopGauge(
 		prometheus.GaugeOpts{
 			Name:      "top_queried_domains",
 			Namespace: "adguard",
 			Help:      "This represent the top queried domains",
 		},
-		[]string{"hostname", "domain"},
+		"domain",
 	)
 
 	// topBlocked - The number of top domains blocked.
-	topBlocked = prometheus.NewGaugeVec(
+	topBlocked = newTopGauge(
 		prometheus.GaugeOpts{
 			Name:      "top_blocked_domains",
 			Namespace: "adguard",
 			Help:      "This represent the top bloacked domains",
 		},
-		[]string{"hostname", "domain"},
+		"domain",
 	)
 
 	// topClients - The number of top clients.
-	topClients = prometheus.NewGaugeVec(
+	topClients = newTopGauge(
 		prometheus.GaugeOpts{
 			Name:      "top_clients",
 			Namespace: "adguard",
 			Help:      "This represent the top clients",
 		},
-		[]string{"hostname", "client"},
+		"client",
 	)
 
 	// topUpstreams - The number of responses per top upstream.
-	topUpstreams = prometheus.NewGaugeVec(
+	topUpstreams = newTopGauge(
 		prometheus.GaugeOpts{
 			Name:      "top_upstreams",
 			Namespace: "adguard",
 			Help:      "This represent the top upstreams",
 		},
-		[]string{"hostname", "upstream"},
+		"upstream",
 	)
 
 	// avgUpstreamResponseTime - The average response time per upstream.
-	avgUpstreamResponseTime = prometheus.NewGaugeVec(
+	avgUpstreamResponseTime = newTopGauge(
 		prometheus.GaugeOpts{
 			Name:      "average_upstream_response_time",
 			Namespace: "adguard",
 			Help:      "This represent the average response time of each upstream in s",
 		},
-		[]string{"hostname", "upstream"},
+		"upstream",
 	)
 
 	// queryTypes - The type of DNS Queries (A, AAAA...)
@@ -179,7 +177,6 @@ var (
 			Help:      "Total number of started sync runs",
 		},
 	)
-	stats = OverallStats{}
 )
 
 var allMetrics = []prometheus.Collector{
@@ -231,7 +228,6 @@ func initMetric(name string, metric prometheus.Collector) {
 func UpdateInstances(iml InstanceMetricsList) {
 	for _, im := range iml.Metrics {
 		updateMetrics(im)
-		stats[im.HostName] = im.Stats
 	}
 
 	l.Debug("updated")
@@ -272,41 +268,11 @@ func updateMetrics(im InstanceMetrics) {
 	safeBrowsingFiltering.WithLabelValues(im.HostName).Set(safeMetric(im.Stats.NumReplacedSafebrowsing))
 	safeSearchFiltering.WithLabelValues(im.HostName).Set(safeMetric(im.Stats.NumReplacedSafesearch))
 
-	if im.Stats.TopQueriedDomains != nil {
-		for _, tq := range *im.Stats.TopQueriedDomains {
-			for domain, value := range tq.AdditionalProperties {
-				topQueries.WithLabelValues(im.HostName, domain).Set(float64(value))
-			}
-		}
-	}
-	if im.Stats.TopBlockedDomains != nil {
-		for _, tb := range *im.Stats.TopBlockedDomains {
-			for domain, value := range tb.AdditionalProperties {
-				topBlocked.WithLabelValues(im.HostName, domain).Set(float64(value))
-			}
-		}
-	}
-	if im.Stats.TopClients != nil {
-		for _, tc := range *im.Stats.TopClients {
-			for source, value := range tc.AdditionalProperties {
-				topClients.WithLabelValues(im.HostName, source).Set(float64(value))
-			}
-		}
-	}
-	if im.Stats.TopUpstreamsResponses != nil {
-		for _, tu := range *im.Stats.TopUpstreamsResponses {
-			for upstream, value := range tu.AdditionalProperties {
-				topUpstreams.WithLabelValues(im.HostName, upstream).Set(float64(value))
-			}
-		}
-	}
-	if im.Stats.TopUpstreamsAvgTime != nil {
-		for _, tu := range *im.Stats.TopUpstreamsAvgTime {
-			for upstream, value := range tu.AdditionalProperties {
-				avgUpstreamResponseTime.WithLabelValues(im.HostName, upstream).Set(float64(value))
-			}
-		}
-	}
+	topQueries.replace(im.HostName, im.Stats.TopQueriedDomains)
+	topBlocked.replace(im.HostName, im.Stats.TopBlockedDomains)
+	topClients.replace(im.HostName, im.Stats.TopClients)
+	topUpstreams.replace(im.HostName, im.Stats.TopUpstreamsResponses)
+	avgUpstreamResponseTime.replace(im.HostName, im.Stats.TopUpstreamsAvgTime)
 
 	// LogQuery
 	m := make(map[string]int)
@@ -341,30 +307,11 @@ type InstanceMetrics struct {
 	QueryLog *model.QueryLog
 }
 
-type OverallStats map[string]*model.Stats
-
-func (os OverallStats) consolidate() OverallStats {
-	consolidated := OverallStats{StatsTotal: model.NewStats()}
-	for host, stats := range os {
-		consolidated[host] = stats
-		consolidated[StatsTotal].Add(stats)
-	}
-	return consolidated
-}
-
 func safeMetric[T int | float64 | float32](v *T) float64 {
 	if v == nil {
 		return 0
 	}
 	return float64(*v)
-}
-
-func getStats() OverallStats {
-	return stats.consolidate()
-}
-
-func (os OverallStats) Total() *model.Stats {
-	return os[StatsTotal]
 }
 
 var descRe = regexp.MustCompile(`Desc\{fqName: "([^"]+)", help: "([^"]*)"`)

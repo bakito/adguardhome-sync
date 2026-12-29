@@ -1,78 +1,42 @@
 package metrics
 
 import (
+	"strconv"
+	"sync"
 	"testing"
 
-	"github.com/go-faker/faker/v4"
-	"github.com/google/go-cmp/cmp"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
 	"github.com/bakito/adguardhome-sync/internal/client/model"
 )
 
-func TestUpdateInstances_getStats(t *testing.T) {
-	stats = make(OverallStats)
+func TestUpdateInstances_dnsQueries(t *testing.T) {
+	dnsQueries.Reset()
+	queryTypes.Reset()
 	UpdateInstances(InstanceMetricsList{Metrics: []InstanceMetrics{
-		{HostName: "foo", Status: &model.ServerStatus{}, Stats: &model.Stats{
-			NumDnsQueries: new(100),
-			DnsQueries:    &[]int{10, 20, 30, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		}},
-		{HostName: "bar", Status: &model.ServerStatus{}, Stats: &model.Stats{
-			NumDnsQueries: new(200),
-			DnsQueries:    &[]int{20, 40, 60, 80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		}},
-		{HostName: "aaa", Status: &model.ServerStatus{}, Stats: &model.Stats{
-			NumDnsQueries: new(300),
-			DnsQueries:    &[]int{30, 60, 90, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		}},
+		{
+			HostName: "foo",
+			Status:   &model.ServerStatus{Running: true, ProtectionEnabled: true},
+			Stats:    &model.Stats{NumDnsQueries: new(100)},
+			QueryLog: &model.QueryLog{Data: &[]model.QueryLogItem{
+				{Answer: &[]model.DnsAnswer{{Type: new("A")}, {Type: new("A")}}},
+			}},
+		},
+		{HostName: "bar", Status: &model.ServerStatus{}, Stats: &model.Stats{NumDnsQueries: new(200)}},
 	}})
 
-	if _, ok := stats["foo"]; !ok {
-		t.Error("stats should have key 'foo'")
+	for host, want := range map[string]float64{"foo": 100, "bar": 200} {
+		if got := testutil.ToFloat64(dnsQueries.WithLabelValues(host)); got != want {
+			t.Errorf("dns_queries for %s = %v, want %v", host, got, want)
+		}
 	}
-	if *stats["foo"].NumDnsQueries != 100 {
-		t.Errorf("stats['foo'].NumDnsQueries = %v, want 100", *stats["foo"].NumDnsQueries)
-	}
-	if _, ok := stats["bar"]; !ok {
-		t.Error("stats should have key 'bar'")
-	}
-	if *stats["bar"].NumDnsQueries != 200 {
-		t.Errorf("stats['bar'].NumDnsQueries = %v, want 200", *stats["bar"].NumDnsQueries)
-	}
-	if _, ok := stats["aaa"]; !ok {
-		t.Error("stats should have key 'aaa'")
-	}
-	if *stats["aaa"].NumDnsQueries != 300 {
-		t.Errorf("stats['aaa'].NumDnsQueries = %v, want 300", *stats["aaa"].NumDnsQueries)
-	}
-
-	os := getStats()
-	tot := os.Total()
-	if *tot.NumDnsQueries != 600 {
-		t.Errorf("os.Total().NumDnsQueries = %v, want 600", *tot.NumDnsQueries)
-	}
-	wantDNSQueries := []int{60, 120, 180, 240, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
-	if diff := cmp.Diff(wantDNSQueries, *tot.DnsQueries); diff != "" {
-		t.Errorf("os.Total().DnsQueries mismatch (-want +got):\n%s", diff)
-	}
-
-	foo := os["foo"]
-	bar := os["bar"]
-	aaa := os["aaa"]
-
-	if *foo.NumDnsQueries != 100 {
-		t.Errorf("foo.NumDnsQueries = %v, want 100", *foo.NumDnsQueries)
-	}
-	if *bar.NumDnsQueries != 200 {
-		t.Errorf("bar.NumDnsQueries = %v, want 200", *bar.NumDnsQueries)
-	}
-	if *aaa.NumDnsQueries != 300 {
-		t.Errorf("aaa.NumDnsQueries = %v, want 300", *aaa.NumDnsQueries)
+	if got := testutil.ToFloat64(queryTypes.WithLabelValues("foo", "A")); got != 2 {
+		t.Errorf("A records for foo = %v, want 2", got)
 	}
 }
 
 func TestUpdateInstances_topUpstreams(t *testing.T) {
-	stats = make(OverallStats)
 	topUpstreams.Reset()
 	avgUpstreamResponseTime.Reset()
 
@@ -126,36 +90,82 @@ func TestUpdateInstances_topUpstreams(t *testing.T) {
 	}
 }
 
-func TestStatsGraph(t *testing.T) {
-	var metrics InstanceMetricsList
-	err := faker.FakeData(&metrics)
-	if err != nil {
-		t.Fatalf("faker.FakeData error = %v", err)
+func TestUpdateInstances_replaceTopLists(t *testing.T) {
+	gauges := map[string]*topGauge{
+		"queries":       topQueries,
+		"blocked":       topBlocked,
+		"clients":       topClients,
+		"upstreams":     topUpstreams,
+		"response time": avgUpstreamResponseTime,
 	}
-	UpdateInstances(metrics)
+	for _, g := range gauges {
+		g.Reset()
+	}
 
-	_, dns, blocked, malware, adult := StatsGraph()
+	sample := func(host string, entries *[]model.TopArrayEntry) InstanceMetrics {
+		return InstanceMetrics{HostName: host, Status: &model.ServerStatus{}, Stats: &model.Stats{
+			TopQueriedDomains:     entries,
+			TopBlockedDomains:     entries,
+			TopClients:            entries,
+			TopUpstreamsResponses: entries,
+			TopUpstreamsAvgTime:   entries,
+		}}
+	}
+	first := &[]model.TopArrayEntry{{AdditionalProperties: map[string]float32{"old": 1}}}
+	second := &[]model.TopArrayEntry{{AdditionalProperties: map[string]float32{"new": 2}}}
+	UpdateInstances(InstanceMetricsList{Metrics: []InstanceMetrics{sample("foo", first), sample("bar", first)}})
+	UpdateInstances(InstanceMetricsList{Metrics: []InstanceMetrics{sample("foo", second)}})
 
-	verifyStats(t, dns)
-	verifyStats(t, blocked)
-	verifyStats(t, malware)
-	verifyStats(t, adult)
-}
-
-func verifyStats(t *testing.T, lines []Line) {
-	t.Helper()
-	var total Line
-	sum := make([]int, len(lines[0].Data))
-	for _, l := range lines {
-		if l.Title == labelTotal {
-			total = l
-		} else {
-			for i, d := range l.Data {
-				sum[i] += d
-			}
+	for name, g := range gauges {
+		if got := testutil.CollectAndCount(g); got != 2 {
+			t.Errorf("%s count after replacement = %d, want 2", name, got)
+		}
+		if got := testutil.ToFloat64(g.WithLabelValues("foo", "new")); got != 2 {
+			t.Errorf("%s for foo = %v, want 2", name, got)
+		}
+		if got := testutil.ToFloat64(g.WithLabelValues("bar", "old")); got != 1 {
+			t.Errorf("%s for bar = %v, want 1", name, got)
 		}
 	}
-	if diff := cmp.Diff(total.Data, sum); diff != "" {
-		t.Errorf("sum mismatch (-want +got):\n%s", diff)
+
+	UpdateInstances(InstanceMetricsList{Metrics: []InstanceMetrics{
+		sample("foo", nil),
+		sample("bar", &[]model.TopArrayEntry{}),
+	}})
+	for name, g := range gauges {
+		if got := testutil.CollectAndCount(g); got != 0 {
+			t.Errorf("%s count after clearing both hosts = %d, want 0", name, got)
+		}
 	}
+}
+
+func TestTopGaugeLimit(t *testing.T) {
+	g := newTopGauge(prometheus.GaugeOpts{Name: "top_test", Help: "Test metric"}, "domain")
+	values := make(map[string]float32)
+	for i := range maxTopLabels + 1 {
+		values[strconv.Itoa(i)] = float32(i)
+	}
+	g.replace("foo", &[]model.TopArrayEntry{{AdditionalProperties: values}})
+	if got := testutil.CollectAndCount(g); got != maxTopLabels {
+		t.Errorf("top labels = %d, want %d", got, maxTopLabels)
+	}
+}
+
+func TestTopGaugeConcurrentCollection(t *testing.T) {
+	g := newTopGauge(prometheus.GaugeOpts{Name: "top_test", Help: "Test metric"}, "domain")
+	entries := &[]model.TopArrayEntry{{AdditionalProperties: map[string]float32{"one": 1, "two": 2}}}
+	g.replace("foo", entries)
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for range 100 {
+			g.replace("foo", entries)
+		}
+	})
+	for range 100 {
+		if got := testutil.CollectAndCount(g); got != 2 {
+			t.Errorf("collected %d series during replacement, want 2", got)
+		}
+	}
+	wg.Wait()
 }
