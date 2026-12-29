@@ -172,6 +172,9 @@
     "api": {
       "additionalProperties": false,
       "properties": {
+        "allowUnauthenticated": {
+          "type": "boolean"
+        },
         "darkMode": {
           "type": "boolean"
         },

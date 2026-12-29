@@ -76,10 +76,14 @@ func (w *worker) router() *gin.Engine {
 	r.HEAD("/healthz", w.handleLivez)
 	r.GET("/healthz", w.handleLivez)
 
+	if !w.cfg.API.ManagementEnabled() {
+		return r
+	}
+
+	auth := newDashboardAuth(w.cfg.API)
+	r.Use(auth.protect)
 	var dashboard, api gin.IRouter = r, r
 	if w.cfg.API.Username != "" && w.cfg.API.Password != "" {
-		auth := newDashboardAuth(w.cfg.API)
-		r.Use(auth.protect)
 		r.GET("/login", auth.login)
 		r.POST("/login", auth.login)
 		r.POST("/logout", auth.logout)
@@ -111,7 +115,9 @@ func (w *worker) listenAndServe() {
 
 	gin.SetMode(gin.ReleaseMode)
 	r := w.router()
-	if w.cfg.API.Metrics.Enabled {
+	if !w.cfg.API.ManagementEnabled() {
+		sl.Warn("Serving health checks only. Set api.username and api.password to enable management access.")
+	} else if w.cfg.API.Metrics.Enabled {
 		go w.startScraping()
 	}
 

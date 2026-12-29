@@ -25,6 +25,10 @@ var l = log.GetLogger("sync")
 
 // Sync config from origin to replica.
 func Sync(cfg *types.Config) error {
+	if cfg.API.Port != 0 && (cfg.API.Username == "") != (cfg.API.Password == "") {
+		return errors.New("set both api.username and api.password or omit both")
+	}
+
 	if cfg.Origin.URL == "" {
 		return errors.New("origin URL is required")
 	}

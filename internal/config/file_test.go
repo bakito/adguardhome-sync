@@ -34,6 +34,28 @@ func TestConfigFilePathWithEmptyPath(t *testing.T) {
 	}
 }
 
+func TestAllowUnauthenticated(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("api: {allowUnauthenticated: true}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Get(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Get().API.AllowUnauthenticated {
+		t.Error("expected opt-in from YAML")
+	}
+	t.Setenv("API_ALLOW_UNAUTHENTICATED", "false")
+	cfg, err = Get(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Get().API.AllowUnauthenticated {
+		t.Error("environment should override the YAML opt-in")
+	}
+}
+
 func TestDashboardTheme(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	for _, tc := range []struct {

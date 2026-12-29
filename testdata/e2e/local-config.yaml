@@ -16,6 +16,7 @@ origin:
 
 api:
   port: 9090
+  allowUnauthenticated: true
   metrics:
     enabled: true
     scrapeInterval: 30s
