@@ -850,6 +850,11 @@ DNS charts have been removed. The optional [Prometheus endpoint](#metrics) remai
 
 ## Metrics
 
+Each top list (queried domains, blocked domains, clients, upstream responses
+and upstream response times) exports at most 100 series per host. A new
+sample replaces that host's previous list, so entries that drop out disappear
+from `/metrics`.
+
 If enabled, the following metrics are available:
 
 <!-- metrics-doc-start -->
