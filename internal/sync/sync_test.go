@@ -1010,6 +1010,55 @@ func TestSync(t *testing.T) {
 
 		t.Run("actionDNSServerConfig", func(t *testing.T) {
 			rdc := &model.DNSConfig{}
+			t.Run("should ignore only the local DNS fields", func(t *testing.T) {
+				env := newTestEnv(t)
+				env.ac.replica.DNSConfigExcludedFields = []string{"upstream_mode"}
+				env.ac.origin.dnsConfig = &model.DNSConfig{UpstreamMode: new(model.DNSConfigUpstreamModeParallel)}
+				current := &model.DNSConfig{UpstreamMode: new(model.DNSConfigUpstreamModeLoadBalance)}
+				env.cl.EXPECT().DNSConfig().Return(current, nil)
+				if err := actionDNSServerConfig(env.ac); err != nil {
+					t.Fatal(err)
+				}
+
+				env.ac.origin.dnsConfig.UpstreamTimeout = new(10)
+				env.cl.EXPECT().DNSConfig().Return(current, nil)
+				env.cl.EXPECT().SetDNSConfig(&model.DNSConfig{UpstreamTimeout: new(10)})
+				if err := actionDNSServerConfig(env.ac); err != nil {
+					t.Fatal(err)
+				}
+			})
+			t.Run("should omit local fields from updates for this replica only", func(t *testing.T) {
+				env := newTestEnv(t)
+				env.ac.replica.DNSConfigExcludedFields = []string{
+					"upstream_mode", "upstream_timeout", "cache_enabled", "cache_size",
+					"cache_ttl_min", "cache_ttl_max", "cache_optimistic",
+				}
+				source := &model.DNSConfig{
+					UpstreamMode: new(model.DNSConfigUpstreamModeParallel), UpstreamTimeout: new(10),
+					CacheEnabled: new(true), CacheSize: new(4096), CacheOptimistic: new(false),
+					CacheTtlMin: new(0), CacheTtlMax: new(60),
+					UpstreamDns: new([]string{"192.0.2.1"}),
+				}
+				env.ac.origin.dnsConfig = source.Clone()
+				current := &model.DNSConfig{UpstreamMode: new(model.DNSConfigUpstreamMode(""))}
+				want := &model.DNSConfig{UpstreamDns: source.UpstreamDns}
+				gm.InOrder(
+					env.cl.EXPECT().DNSConfig().Return(current, nil),
+					env.cl.EXPECT().SetDNSConfig(want),
+					env.cl.EXPECT().DNSConfig().Return(current, nil),
+					env.cl.EXPECT().SetDNSConfig(source),
+				)
+				if err := actionDNSServerConfig(env.ac); err != nil {
+					t.Fatal(err)
+				}
+				if current.UpstreamMode == nil || *current.UpstreamMode != "" {
+					t.Error("changed the replica snapshot")
+				}
+				env.ac.replica = types.Replica{}
+				if err := actionDNSServerConfig(env.ac); err != nil {
+					t.Fatal(err)
+				}
+			})
 			t.Run("should have no changes", func(t *testing.T) {
 				env := newTestEnv(t)
 				env.ac.origin.dnsConfig = &model.DNSConfig{}

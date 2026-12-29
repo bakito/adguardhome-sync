@@ -985,6 +985,53 @@ func TestBlockedServices_Equals(t *testing.T) {
 	})
 }
 
+func TestDNSConfig_ExcludeFields(t *testing.T) {
+	const input = `{
+		"upstream_mode":"parallel", "upstream_timeout":10, "cache_optimistic":false,
+		"cache_enabled":true, "cache_size":4096, "cache_ttl_min":0, "cache_ttl_max":60, "ratelimit":42
+	}`
+	for _, excluded := range [][]string{
+		{"upstream_mode"},
+		{"upstream_timeout"},
+		{"cache_optimistic"},
+		{"cache_enabled", "cache_size"},
+		{"cache_ttl_min", "cache_ttl_max"},
+	} {
+		t.Run(excluded[0], func(t *testing.T) {
+			if err := model.ValidateDNSConfigExclusions(excluded); err != nil {
+				t.Fatal(err)
+			}
+			var config model.DNSConfig
+			if err := json.Unmarshal([]byte(input), &config); err != nil {
+				t.Fatal(err)
+			}
+			config.ExcludeFields(excluded)
+			data, err := json.Marshal(config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want, got map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(input), &want); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range excluded {
+				delete(want, name)
+			}
+			if err := json.Unmarshal(data, &got); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("excluding %v from %s produced %s", excluded, input, data)
+			}
+		})
+	}
+	for _, field := range []string{"unknown", "cache_size", "cache_enabled", "cache_ttl_min", "cache_ttl_max"} {
+		if err := model.ValidateDNSConfigExclusions([]string{field}); err == nil {
+			t.Errorf("accepted %q on its own", field)
+		}
+	}
+}
+
 func TestDNSConfig_Equals(t *testing.T) {
 	t.Run("should be equal", func(t *testing.T) {
 		dc1 := &model.DNSConfig{LocalPtrUpstreams: new([]string{"a"})}

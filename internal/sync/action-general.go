@@ -203,7 +203,11 @@ var (
 		desired := ac.origin.dnsConfig.Clone()
 		desired.Sanitize(ac.rl)
 
-		if !dc.Equals(desired) {
+		// Omit local settings from comparisons and updates so concurrent edits survive.
+		current := *dc
+		current.ExcludeFields(ac.replica.DNSConfigExcludedFields)
+		desired.ExcludeFields(ac.replica.DNSConfigExcludedFields)
+		if !current.Equals(desired) {
 			if err = ac.client.SetDNSConfig(desired); err != nil {
 				return err
 			}

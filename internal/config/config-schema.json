@@ -137,6 +137,12 @@
         "dhcpServerEnabled": {
           "type": "boolean"
         },
+        "dnsConfigExcludedFields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "features": {
           "$ref": "#/definitions/Features"
         },

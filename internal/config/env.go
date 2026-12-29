@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/caarlos0/env/v11"
 
+	"github.com/bakito/adguardhome-sync/internal/client/model"
 	"github.com/bakito/adguardhome-sync/internal/types"
 )
 
@@ -29,7 +31,7 @@ func enrichReplicasFromEnv(initialReplicas []types.Replica) ([]types.Replica, er
 			initialReplicas[id-1].DeepCopyInto(&replica)
 		}
 		replica.URL = match[2]
-		if err := parseReplicaEnv(&replica, "REPLICA"+match[1]+"_"); err != nil {
+		if err := parseReplicaEnv(&replica, match[1]); err != nil {
 			return nil, err
 		}
 		replicas = append(replicas, replica)
@@ -40,14 +42,15 @@ func enrichReplicasFromEnv(initialReplicas []types.Replica) ([]types.Replica, er
 
 	// Without numbered URLs, apply overrides to the configured replicas in place.
 	for i := range initialReplicas {
-		if err := parseReplicaEnv(&initialReplicas[i], fmt.Sprintf("REPLICA%d_", i+1)); err != nil {
+		if err := parseReplicaEnv(&initialReplicas[i], strconv.Itoa(i+1)); err != nil {
 			return nil, err
 		}
 	}
 	return initialReplicas, nil
 }
 
-func parseReplicaEnv(replica *types.Replica, prefix string) error {
+func parseReplicaEnv(replica *types.Replica, id string) error {
+	prefix := "REPLICA" + id + "_"
 	// Preserve the configured value unless the environment overrides it.
 	dhcpServer := replica.DHCPServerEnabled
 	replica.DHCPServerEnabled = nil
@@ -68,6 +71,12 @@ func parseReplicaEnv(replica *types.Replica, prefix string) error {
 	}
 	if replica.APIPath == "" {
 		replica.APIPath = types.DefaultAPIPath
+	}
+	for i, field := range replica.DNSConfigExcludedFields {
+		replica.DNSConfigExcludedFields[i] = strings.TrimSpace(field)
+	}
+	if err := model.ValidateDNSConfigExclusions(replica.DNSConfigExcludedFields); err != nil {
+		return fmt.Errorf("replica %s dnsConfigExcludedFields: %w", id, err)
 	}
 	return nil
 }

@@ -207,7 +207,8 @@ type AdGuardInstance struct {
 type Replica struct {
 	AdGuardInstance `json:",inline" yaml:",inline"`
 
-	Features *Features `docs:"Feature flags for this replica" json:"features,omitempty" yaml:"features,omitempty"`
+	DNSConfigExcludedFields []string  `docs:"DNS server settings to keep local on this replica" env:"DNS_CONFIG_EXCLUDED_FIELDS" json:"dnsConfigExcludedFields,omitempty" yaml:"dnsConfigExcludedFields,omitempty"`
+	Features                *Features `docs:"Feature flags for this replica"                    json:"features,omitempty"        yaml:"features,omitempty"`
 }
 
 // Instance converts Replica to AdGuardInstance.

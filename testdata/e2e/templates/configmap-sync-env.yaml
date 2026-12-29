@@ -22,7 +22,9 @@ data:
   REPLICA{{ add 1 $i }}_URL: 'http://service-replica-{{ $version | toString | replace "." "-" }}.{{ $.Release.Namespace }}.svc.cluster.local:3000'
   REPLICA{{ add 1 $i }}_PASSWORD: 'password'
   REPLICA{{ add 1 $i }}_USERNAME: 'username'
-  {{- if eq $i 1 }}
+  {{- if eq $i 0 }}
+  REPLICA{{ add 1 $i }}_DNS_CONFIG_EXCLUDED_FIELDS: 'upstream_mode'
+  {{- else if eq $i 1 }}
   REPLICA{{ add 1 $i }}_FEATURES_DNS_SERVER_CONFIG: 'false'
   {{- end }}
   {{- end }}
