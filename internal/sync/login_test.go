@@ -138,7 +138,9 @@ func TestDashboardAPICompatibility(t *testing.T) {
 	api := types.API{Username: "operator", Password: "test password"}
 	api.Metrics.Enabled = true
 	protected := newLoginTestRouter(t, api)
-	open := newLoginTestRouter(t, types.API{})
+	api.AllowUnauthenticated = true
+	withCredentials := newLoginTestRouter(t, api)
+	open := newLoginTestRouter(t, types.API{AllowUnauthenticated: true})
 	check := func(router http.Handler, path string, basic bool, want int) {
 		t.Helper()
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, testOrigin+path, http.NoBody)
@@ -158,12 +160,62 @@ func TestDashboardAPICompatibility(t *testing.T) {
 	for _, path := range []string{"/api/v1/status", "/api/v1/logs", "/metrics"} {
 		check(protected, path, false, http.StatusUnauthorized)
 		check(protected, path, true, http.StatusOK)
+		check(withCredentials, path, false, http.StatusUnauthorized)
 	}
 	for _, path := range []string{"/livez", "/liveness", "/readyz", "/readiness", "/healthz"} {
 		check(protected, path, false, http.StatusOK)
 	}
 	for _, path := range []string{"/", "/api/v1/status", "/api/v1/logs"} {
 		check(open, path, false, http.StatusOK)
+	}
+}
+
+func TestHealthOnlyRouter(t *testing.T) {
+	for _, api := range []types.API{
+		{},
+		{Username: "operator"},
+		{Password: "test"},
+		{Username: "operator", AllowUnauthenticated: true},
+		{Password: "test", AllowUnauthenticated: true},
+	} {
+		api.Metrics.Enabled = true
+		router := newLoginTestRouter(t, api)
+		for _, tc := range []struct {
+			method string
+			path   string
+			want   int
+		}{
+			{http.MethodGet, "/livez", http.StatusOK},
+			{http.MethodHead, "/liveness", http.StatusOK},
+			{http.MethodGet, "/healthz", http.StatusOK},
+			{http.MethodGet, "/readyz", http.StatusOK},
+			{http.MethodHead, "/readiness", http.StatusOK},
+			{http.MethodGet, "/", http.StatusNotFound},
+			{http.MethodGet, "/login", http.StatusNotFound},
+			{http.MethodGet, "/api/v1/status", http.StatusNotFound},
+			{http.MethodGet, "/api/v1/logs", http.StatusNotFound},
+			{http.MethodPost, "/api/v1/clear-logs", http.StatusNotFound},
+			{http.MethodPost, "/api/v1/sync", http.StatusNotFound},
+			{http.MethodGet, "/metrics", http.StatusNotFound},
+		} {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), tc.method, testOrigin+tc.path, http.NoBody))
+			if rec.Code != tc.want {
+				t.Errorf("%s %s returned %d, want %d", tc.method, tc.path, rec.Code, tc.want)
+			}
+		}
+	}
+}
+
+func TestSyncRejectsPartialAPICredentials(t *testing.T) {
+	for _, api := range []types.API{
+		{Port: 8080, Username: "operator"},
+		{Port: 8080, Password: "test", AllowUnauthenticated: true},
+	} {
+		err := Sync(&types.Config{API: api, Origin: &types.AdGuardInstance{}})
+		if err == nil || !strings.Contains(err.Error(), "api.username and api.password") {
+			t.Errorf("expected a credential pair error, got %v", err)
+		}
 	}
 }
 

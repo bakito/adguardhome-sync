@@ -39,12 +39,21 @@ type Config struct {
 
 // API configuration.
 type API struct {
-	Port     int     `docs:"API port (disabled if 0; set to 0 for one-shot mode with empty cron and runOnStart=true)" env:"API_PORT"           json:"port,omitempty"     yaml:"port,omitempty"`
-	Username string  `docs:"API username"                                                                             env:"API_USERNAME"       json:"username,omitempty" yaml:"username,omitempty"`
-	Password string  `docs:"API password"                                                                             env:"API_PASSWORD"       json:"password,omitempty" yaml:"password,omitempty"`
-	DarkMode bool    `docs:"Dashboard dark mode (enabled by default)"                                                 env:"API_DARK_MODE"      json:"darkMode"           yaml:"darkMode"`
-	Metrics  Metrics `json:"metrics,omitempty"                                                                        yaml:"metrics,omitempty"`
-	TLS      TLS     `json:"tls,omitempty"                                                                            yaml:"tls,omitempty"`
+	AllowUnauthenticated bool    `docs:"Allow management access without credentials (disabled by default)"                        env:"API_ALLOW_UNAUTHENTICATED" json:"allowUnauthenticated,omitempty" yaml:"allowUnauthenticated,omitempty"`
+	Port                 int     `docs:"API port (disabled if 0; set to 0 for one-shot mode with empty cron and runOnStart=true)" env:"API_PORT"                  json:"port,omitempty"                 yaml:"port,omitempty"`
+	Username             string  `docs:"API username"                                                                             env:"API_USERNAME"              json:"username,omitempty"             yaml:"username,omitempty"`
+	Password             string  `docs:"API password"                                                                             env:"API_PASSWORD"              json:"password,omitempty"             yaml:"password,omitempty"`
+	DarkMode             bool    `docs:"Dashboard dark mode (enabled by default)"                                                 env:"API_DARK_MODE"             json:"darkMode"                       yaml:"darkMode"`
+	Metrics              Metrics `json:"metrics,omitempty"                                                                        yaml:"metrics,omitempty"`
+	TLS                  TLS     `json:"tls,omitempty"                                                                            yaml:"tls,omitempty"`
+}
+
+// ManagementEnabled keeps the dashboard, API and metrics behind the same access policy.
+func (a *API) ManagementEnabled() bool {
+	if a.Username == "" && a.Password == "" {
+		return a.AllowUnauthenticated
+	}
+	return a.Username != "" && a.Password != ""
 }
 
 // Metrics configuration.

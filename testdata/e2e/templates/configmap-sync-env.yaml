@@ -6,6 +6,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   API_PORT: '9090'
+  API_ALLOW_UNAUTHENTICATED: 'true'
   API_METRICS_ENABLED: 'true'
   API_METRICS_SCRAPE_INTERVAL: '30s'
   API_TLS_CERT_DIR: '/certs'

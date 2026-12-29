@@ -159,6 +159,7 @@ Without numbered URLs, overrides apply to the configured replicas by position.
 | REPLICA#_FEATURES_FILTERS_FEATURES_FILTERS_USER_RULES (bool) | bool   | Sync user rules                                                                                      |
 | REPLICA#_FEATURES_THEME (bool)                               | bool   | Sync the web UI theme                                                                                |
 | REPLICA#_FEATURES_TLS_CONFIG (bool)                          | bool   | Sync the TLS config (Note: cannot sync inline private keys, only settings and certificate/key paths) |
+| API_ALLOW_UNAUTHENTICATED (bool)                             | bool   | Allow management access without credentials (disabled by default)                                    |
 | API_PORT (int)                                               | int    | API port (disabled if 0; set to 0 for one-shot mode with empty cron and runOnStart=true)             |
 | API_USERNAME (string)                                        | string | API username                                                                                         |
 | API_PASSWORD (string)                                        | string | API password                                                                                         |
@@ -391,6 +392,8 @@ replicas:
       tlsConfig:
 #  (struct)
 api:
+  # Allow management access without credentials (disabled by default) (bool)
+  allowUnauthenticated:
   # API port (disabled if 0; set to 0 for one-shot mode with empty cron and runOnStart=true) (int)
   port:
   # API username (string)
@@ -686,7 +689,17 @@ https://localhost:<port>  (if TLS enabled)
 
 ### Authentication
 
-Set both `api.username` and `api.password` (or `API_USERNAME` and `API_PASSWORD`) to enable authentication.
+**Upgrading an installation without API credentials?** By default the HTTP server now serves only
+health checks until you configure management access. Startup, scheduled and file-triggered syncs
+continue to run. The dashboard, `/api/v1/*` and `/metrics` return 404 in this mode.
+
+Set both `api.username` and `api.password` (or `API_USERNAME` and `API_PASSWORD`) to enable management
+access. Supplying only one prevents startup when the API port is enabled.
+
+If a reverse proxy handles authentication, you can explicitly set `api.allowUnauthenticated: true`
+or `API_ALLOW_UNAUTHENTICATED=true` and omit both credentials. Restrict direct access to the listener
+to the proxy. Anyone who can reach it can manage Sync. A complete credential pair always takes precedence.
+
 Sign in to the dashboard with these Sync credentials. See the [desktop](docs/login.png) and
 [mobile](docs/login-mobile.png) previews.
 The sun or moon button below the form changes the theme for both the sign-in page and the dashboard.
@@ -748,11 +761,11 @@ adguardhome-sync healthcheck --ready
 Trigger a manual synchronization across all configured instances. Only one sync runs at a time.
 If a sync is already running, the worker skips additional triggers from the API, cron, startup or the file watcher.
 
-- **Authentication**: Required (if configured)
+- **Authentication**: See [management access](#authentication)
 - The API returns `200 OK` even when it skips an overlapping request.
 
 ```bash
-curl -X POST http://localhost:5000/api/v1/sync
+curl -u "$API_USERNAME" -X POST http://localhost:5000/api/v1/sync
 ```
 
 #### Status
@@ -763,7 +776,7 @@ Get the current synchronization and replica status. After checking all instances
 When it is `true`, all replicas report `info`. When it is `false`, each replica reports its own check result.
 The origin always reports its own check result.
 
-- **Authentication**: Required (if configured)
+- **Authentication**: See [management access](#authentication)
 - **Response** (`200 OK`):
 
 ```json
@@ -794,22 +807,22 @@ The origin always reports its own check result.
 
 Retrieve application logs.
 
-- **Authentication**: Required (if configured)
+- **Authentication**: See [management access](#authentication)
 - **Response** (`200 OK`): Plain text logs
 
 ```bash
-curl http://localhost:5000/api/v1/logs
+curl -u "$API_USERNAME" http://localhost:5000/api/v1/logs
 ```
 
 **`POST /api/v1/clear-logs`**
 
 Clear all application logs.
 
-- **Authentication**: Required (if configured)
+- **Authentication**: See [management access](#authentication)
 - **Response**: `200 OK` - Logs cleared successfully
 
 ```bash
-curl -X POST http://localhost:5000/api/v1/clear-logs
+curl -u "$API_USERNAME" -X POST http://localhost:5000/api/v1/clear-logs
 ```
 
 #### Metrics
@@ -818,12 +831,12 @@ curl -X POST http://localhost:5000/api/v1/clear-logs
 
 Prometheus-compatible metrics endpoint.
 
-- **Authentication**: Required (if configured)
+- **Authentication**: See [management access](#authentication)
 - **Availability**: Only available if `API.Metrics.Enabled` is `true`
 - **Response** (`200 OK`): Prometheus format metrics
 
 ```bash
-curl http://localhost:5000/metrics
+curl -u "$API_USERNAME" http://localhost:5000/metrics
 ```
 
 #### Web Dashboard
@@ -845,7 +858,7 @@ DNS charts have been removed. The optional [Prometheus endpoint](#metrics) remai
 
 [View the mobile dashboard](docs/dashboard-mobile.png)
 
-- **Authentication**: Required (if configured)
+- **Authentication**: See [management access](#authentication)
 - **Response** (`200 OK`): HTML dashboard. When authentication is enabled, signed-out visitors receive a `303` redirect to `login`.
 
 ## Metrics
