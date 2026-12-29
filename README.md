@@ -880,3 +880,9 @@ If enabled, the following metrics are available:
   Spanish) by [Jonatan Castro](https://github.com/jcastro)
 - [Dual AdGuard Home Tutorial/Walkthrough for High Availability](https://www.youtube.com/watch?v=lhj-dp2EcEk) (English) by [Dad, the engineer](https://www.youtube.com/@Dad-The-Engineer)
 - [100% Ausfallsicherheit für dein Homelab: AdGuard & NetBird Failover](https://www.youtube.com/watch?v=JzzrlgpAO_o) (German) by [Smart Home Nerd](https://www.youtube.com/@SmartHomeNerd)
+
+## Contributing
+
+Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). All commits
+must be signed off (`git commit -s`) under the
+[Developer Certificate of Origin](https://developercertificate.org/).

@@ -69,7 +69,8 @@ download the AdGuard Home OpenAPI schema.
 ## Making changes
 
 1. Fork the repository and create a branch from `main`.
-2. Make your change in small, focused commits.
+2. Make your change in small, focused commits, each signed off (see
+   [Sign your commits](#sign-your-commits-dco)).
 3. If you change generated sources (API model, mocks, deepcopy, docs, e2e
    versions), run `make generate` and commit the result. CI fails if the
    generated docs are out of date.
@@ -86,6 +87,36 @@ prefixes, because release notes are generated from commit messages:
 - `docs: …`, `test: …`, `chore: …` (these are left out of release notes)
 
 Example: `fix(dhcp): apply static lease updates before adds`
+
+### Sign your commits (DCO)
+
+All commits must be signed off under the
+[Developer Certificate of Origin 1.1](https://developercertificate.org/)
+(DCO). With the sign-off you certify that you wrote the change or otherwise
+have the right to submit it under the project's license.
+
+Add the sign-off with the `-s` flag:
+
+```bash
+git commit -s -m "fix(dhcp): apply static lease updates before adds"
+```
+
+This appends a trailer to the commit message. Name and email must match the
+commit author:
+
+```
+Signed-off-by: Your Name <you@example.com>
+```
+
+If you forgot the sign-off:
+
+```bash
+git commit --amend -s --no-edit   # last commit only
+git rebase --signoff main         # all commits of your branch
+git push --force-with-lease
+```
+
+Commits created in the GitHub web UI are signed off automatically.
 
 ## Requirements for pull requests
 
@@ -104,6 +135,8 @@ Every pull request must pass the CI checks run by GitHub Actions:
 
 In addition:
 
+- All commits are signed off (see
+  [Sign your commits](#sign-your-commits-dco)).
 - Do not suppress lint findings with `//nolint` without a short
   justification comment.
 - **Keep documentation in sync:** update `README.md` when you add or change
@@ -159,4 +192,6 @@ ghcr.io and quay.io. Contributors do not need to do anything for this.
 ## License
 
 By contributing, you agree that your contributions are licensed under the
-project's [LICENSE](LICENSE).
+project's [LICENSE](LICENSE). The `Signed-off-by` trailer on your commits
+(see [Sign your commits](#sign-your-commits-dco)) certifies that you have the
+right to submit them under that license.
