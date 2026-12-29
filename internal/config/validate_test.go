@@ -31,6 +31,37 @@ func TestValidateSchema(t *testing.T) {
 	}
 }
 
+func TestValidateHTTPClientTimeout(t *testing.T) {
+	for _, tt := range []struct {
+		timeout string
+		valid   bool
+	}{
+		{"1ns", true},
+		{"1us", true},
+		{"1µs", true},
+		{"500ms", true},
+		{"1.5s", true},
+		{"2m", true},
+		{"1h", true},
+		{"1h30m", true},
+		{"2m0.5s250ms", true},
+		{"500", false},
+		{"1d", false},
+		{"1m30", false},
+		{"1.2.3s", false},
+		{"1x5s", false},
+		{"1msjunk", false},
+		{"-1s", false},
+	} {
+		t.Run(tt.timeout, func(t *testing.T) {
+			err := validateYAML([]byte("httpClientTimeout: '" + tt.timeout + "'"))
+			if (err == nil) != tt.valid {
+				t.Errorf("validateYAML() error = %v, want valid = %t", err, tt.valid)
+			}
+		})
+	}
+}
+
 func TestValidateConfigWithAllFieldsRandomlyPopulated(t *testing.T) {
 	cfg := &types.Config{}
 
