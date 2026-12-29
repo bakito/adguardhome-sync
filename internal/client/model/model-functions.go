@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -76,20 +77,32 @@ func (j DhcpConfigV6) isValid() bool {
 
 type DhcpStaticLeases []DhcpStaticLease
 
-// MergeDhcpStaticLeases the leases.
-func MergeDhcpStaticLeases(l, other []DhcpStaticLease) (adds, updates, removes DhcpStaticLeases) {
-	current := make(map[string]DhcpStaticLease)
+type dhcpLeaseKey struct {
+	mac  string
+	ipv6 bool
+}
 
-	for _, le := range l {
-		current[le.Mac] = le
+func (l DhcpStaticLease) key() dhcpLeaseKey {
+	ip, err := netip.ParseAddr(l.Ip)
+	return dhcpLeaseKey{mac: l.Mac, ipv6: err == nil && ip.Unmap().Is6()}
+}
+
+// MergeDhcpStaticLeases matches leases by MAC within each address family,
+// just as AdGuard Home does when updating a static lease.
+func MergeDhcpStaticLeases(replica, origin []DhcpStaticLease) (adds, updates, removes DhcpStaticLeases) {
+	current := make(map[dhcpLeaseKey]DhcpStaticLease, len(replica))
+
+	for _, le := range replica {
+		current[le.key()] = le
 	}
 
-	for _, le := range other {
-		if cur, ok := current[le.Mac]; ok {
+	for _, le := range origin {
+		key := le.key()
+		if cur, ok := current[key]; ok {
 			if !cur.Equals(le) {
 				updates = append(updates, le)
 			}
-			delete(current, le.Mac)
+			delete(current, key)
 		} else {
 			adds = append(adds, le)
 		}
