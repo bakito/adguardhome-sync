@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 
 	"github.com/caarlos0/env/v11"
@@ -13,7 +14,11 @@ import (
 // Numbered URLs select the replicas. Use each URL's own prefix even when
 // the numbers have gaps or the environment lists them out of order.
 func enrichReplicasFromEnv(initialReplicas []types.Replica) ([]types.Replica, error) {
-	var replicas []types.Replica
+	type numberedReplica struct {
+		id      int
+		replica types.Replica
+	}
+	var numbered []numberedReplica
 	for _, v := range os.Environ() {
 		match := envReplicasURLPattern.FindStringSubmatch(v)
 		if match == nil {
@@ -32,9 +37,16 @@ func enrichReplicasFromEnv(initialReplicas []types.Replica) ([]types.Replica, er
 		if err := parseReplicaEnv(&replica, "REPLICA"+match[1]+"_"); err != nil {
 			return nil, err
 		}
-		replicas = append(replicas, replica)
+		numbered = append(numbered, numberedReplica{id: id, replica: replica})
 	}
-	if len(replicas) > 0 {
+	if len(numbered) > 0 {
+		// The process environment order is not meaningful; order replicas
+		// by their number so REPLICA1 always precedes REPLICA2.
+		sort.Slice(numbered, func(i, j int) bool { return numbered[i].id < numbered[j].id })
+		replicas := make([]types.Replica, len(numbered))
+		for i, n := range numbered {
+			replicas[i] = n.replica
+		}
 		return replicas, nil
 	}
 
