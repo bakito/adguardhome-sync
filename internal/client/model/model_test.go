@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -97,6 +98,39 @@ func TestMergeDhcpStaticLeases(t *testing.T) {
 			}
 			if len(removes) != tt.wantRemoves {
 				t.Errorf("removes length = %d, want %d", len(removes), tt.wantRemoves)
+			}
+		})
+	}
+}
+
+func TestMergeDhcpStaticLeasesDualStack(t *testing.T) {
+	const mac = "02:00:00:00:00:01"
+	v4 := model.DhcpStaticLease{Mac: mac, Ip: "192.0.2.10", Hostname: "printer"}
+	v6 := model.DhcpStaticLease{Mac: mac, Ip: "2001:db8::10", Hostname: "printer"}
+	other := model.DhcpStaticLease{Mac: "02:00:00:00:00:02", Ip: "192.0.2.20", Hostname: "laptop"}
+	changed := model.DhcpStaticLease{Mac: mac, Ip: "2001:db8::11", Hostname: "printer"}
+	mapped := model.DhcpStaticLease{Mac: mac, Ip: "::ffff:192.0.2.11", Hostname: "printer"}
+	type leases = model.DhcpStaticLeases
+	both := leases{v4, v6}
+
+	for _, tt := range []struct {
+		name                   string
+		replica, origin        leases
+		adds, updates, removes leases
+	}{
+		{name: "unchanged", replica: both, origin: both},
+		{name: "reordered", replica: both, origin: leases{v6, v4}},
+		{name: "add IPv4", replica: leases{v6}, origin: both, adds: leases{v4}},
+		{name: "remove IPv4", replica: leases{v4, v6, other}, origin: leases{v6, other}, removes: leases{v4}},
+		{name: "update IPv6", replica: both, origin: leases{v4, changed}, updates: leases{changed}},
+		{name: "replace IPv4 with IPv6", replica: leases{v4}, origin: leases{v6}, adds: leases{v6}, removes: leases{v4}},
+		{name: "update mapped IPv4", replica: both, origin: leases{mapped, v6}, updates: leases{mapped}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			adds, updates, removes := model.MergeDhcpStaticLeases(tt.replica, tt.origin)
+			if !slices.Equal(adds, tt.adds) || !slices.Equal(updates, tt.updates) || !slices.Equal(removes, tt.removes) {
+				t.Errorf("got adds %v, updates %v, removes %v, want %v, %v, %v",
+					adds, updates, removes, tt.adds, tt.updates, tt.removes)
 			}
 		})
 	}
