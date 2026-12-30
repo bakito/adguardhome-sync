@@ -95,3 +95,21 @@ func TestGet_InvalidNumberedReplicaWithTimeout(t *testing.T) {
 		}
 	})
 }
+
+func TestEnrichReplicasFromEnv_OrdersByNumber(t *testing.T) {
+	// Set the higher number first: the order of variables in the process
+	// environment must not decide the replica order.
+	t.Setenv("REPLICA3_URL", "https://three.example")
+	t.Setenv("REPLICA2_URL", "https://two.example")
+
+	replicas, err := enrichReplicasFromEnv(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(replicas) != 2 {
+		t.Fatalf("got %d replicas, want 2", len(replicas))
+	}
+	if replicas[0].URL != "https://two.example" || replicas[1].URL != "https://three.example" {
+		t.Errorf("got replica order %q, %q; want REPLICA2 before REPLICA3", replicas[0].URL, replicas[1].URL)
+	}
+}
