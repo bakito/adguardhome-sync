@@ -46,6 +46,8 @@ func (w *worker) getMetrics(inst types.AdGuardInstance) metrics.InstanceMetrics 
 	im.HostName = inst.Host
 	im.Status, _ = client.Status()
 	im.Stats, _ = client.Stats()
-	im.QueryLog, _ = client.QueryLog(w.cfg.API.Metrics.QueryLogLimit)
+	if queryLog, err := client.QueryLog(w.cfg.API.Metrics.QueryLogLimit); err == nil {
+		im.QueryLog = queryLog
+	}
 	return im
 }

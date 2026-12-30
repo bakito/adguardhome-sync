@@ -92,6 +92,28 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 }
 
+func TestGetMetricsQueryLog(t *testing.T) {
+	env := newTestEnv(t)
+	env.w.cfg.API.Metrics.QueryLogLimit = 25
+	inst := types.AdGuardInstance{Host: "example"}
+	status := &model.ServerStatus{Running: true}
+	stats := &model.Stats{NumDnsQueries: new(100)}
+	log := &model.QueryLog{Data: &[]model.QueryLogItem{{Question: &model.DnsQuestion{Type: new("A")}}}}
+	env.cl.EXPECT().Status().Return(status, nil).Times(2)
+	env.cl.EXPECT().Stats().Return(stats, nil).Times(2)
+	env.cl.EXPECT().QueryLog(25).Return(log, nil)
+	env.cl.EXPECT().QueryLog(25).Return(log, env.te)
+
+	got := env.w.getMetrics(inst)
+	if got.HostName != inst.Host || got.QueryLog != log || got.Status != status || got.Stats != stats {
+		t.Errorf("expected a complete sample, got %+v", got)
+	}
+	got = env.w.getMetrics(inst)
+	if got.HostName != inst.Host || got.QueryLog != nil || got.Status != status || got.Stats != stats {
+		t.Errorf("expected only the failed query log to be discarded, got %+v", got)
+	}
+}
+
 func TestWorkerSkipsOverlappingSyncs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		env := newTestEnv(t)
