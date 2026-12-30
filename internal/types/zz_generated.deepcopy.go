@@ -213,6 +213,11 @@ func (in *Protection) DeepCopy() *Protection {
 func (in *Replica) DeepCopyInto(out *Replica) {
 	*out = *in
 	in.AdGuardInstance.DeepCopyInto(&out.AdGuardInstance)
+	if in.DNSConfigExcludedFields != nil {
+		in, out := &in.DNSConfigExcludedFields, &out.DNSConfigExcludedFields
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
 	if in.Features != nil {
 		in, out := &in.Features, &out.Features
 		*out = new(Features)

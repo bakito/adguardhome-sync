@@ -49,6 +49,8 @@ func knownEnvNames() map[string]bool {
 	}
 	for _, n := range envTags(reflect.TypeFor[types.AdGuardInstance]()) {
 		known["ORIGIN_"+n] = true
+	}
+	for _, n := range envTags(reflect.TypeFor[types.Replica]()) {
 		known["REPLICA_"+n] = true
 	}
 	for _, n := range envTags(reflect.TypeFor[types.Features]()) {

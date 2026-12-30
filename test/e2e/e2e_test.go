@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"os/exec"
@@ -398,6 +399,39 @@ func TestE2E(t *testing.T) {
 		} else {
 			t.Log("Sync executed externally, replica features verified")
 		}
+	})
+
+	t.Run("DNSConfigExcludedFields", func(t *testing.T) {
+		if cfg.ExternalSync {
+			t.Skip("Only the in-cluster sync chart configures DNS exclusions")
+		}
+		if len(cfg.ReplicaURLs) < 3 {
+			t.Fatal("DNS exclusion check requires replicas 1 and 3")
+		}
+
+		check := func(replica int, wantMode string) {
+			t.Helper()
+			cl, err := NewAdGuardClient(cfg.ReplicaURLs[replica-1], cfg.Username, cfg.Password, cfg.InsecureSkipVerify)
+			if err != nil {
+				t.Fatalf("Replica %d client: %v", replica, err)
+			}
+			dns, err := cl.DNSConfig()
+			if err != nil {
+				t.Fatalf("Replica %d DNS config: %v", replica, err)
+			}
+			if dns.UpstreamMode == nil || dns.Ratelimit == nil {
+				t.Fatalf("Replica %d missing upstream_mode or ratelimit", replica)
+			}
+			// Older versions report load balancing as an empty string.
+			if mode := cmp.Or(string(*dns.UpstreamMode), "load_balance"); mode != wantMode {
+				t.Errorf("Replica %d upstream_mode = %q, want %q", replica, mode, wantMode)
+			}
+			if *dns.Ratelimit != 42 {
+				t.Errorf("Replica %d ratelimit = %d, want 42", replica, *dns.Ratelimit)
+			}
+		}
+		check(1, "load_balance")
+		check(3, "parallel")
 	})
 
 	// 8. File Watch Sync Trigger Verification

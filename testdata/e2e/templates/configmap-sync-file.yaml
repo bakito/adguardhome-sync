@@ -23,7 +23,9 @@ data:
         username: username
         password: password
         autoSetup: true
-        {{- if eq $i 1 }}
+        {{- if eq $i 0 }}
+        dnsConfigExcludedFields: [upstream_mode]
+        {{- else if eq $i 1 }}
         features:
           dns:
             serverConfig: false

@@ -34,6 +34,28 @@ the blacklist and whitelist. To sync only custom rules, use
 Versions v0.9.1 through v0.10.4 disabled omitted categories in partial filter maps. **Before upgrading**, explicitly
 set any filter categories you want to keep local to `false`.
 
+### Keep DNS settings local to a replica
+
+A smaller replica can use load balancing while the origin sends parallel requests. Exclude `upstream_mode`
+on that replica, restart adguardhome-sync, then choose load balancing in its AdGuard Home settings.
+Both replicas below still receive the origin's upstream servers and other DNS settings.
+
+```yaml
+replicas:
+  - url: http://small-replica:3000
+    dnsConfigExcludedFields: [upstream_mode]
+  - url: http://other-replica:3000
+```
+
+Use the AdGuard Home API field names. You can exclude `upstream_mode`, `upstream_timeout` and
+`cache_optimistic` individually. Exclude `cache_enabled` with `cache_size` and `cache_ttl_min` with
+`cache_ttl_max` so each pair stays consistent. Unknown names and incomplete pairs cause a configuration error.
+
+For the first entry in `replicas`, use `REPLICA1_DNS_CONFIG_EXCLUDED_FIELDS=upstream_mode,upstream_timeout`
+to replace the YAML list. For `replica` or `REPLICA_URL`, use `REPLICA_DNS_CONFIG_EXCLUDED_FIELDS`.
+An empty environment variable leaves the YAML list unchanged. Omit the list or use `[]` to sync as before.
+Disabling `features.dns.serverConfig` still skips all DNS server settings.
+
 ### Setup of initial instances
 
 New AdGuardHome replica instances can be automatically installed if enabled via the config autoSetup. During automatic
@@ -143,6 +165,7 @@ Without numbered URLs, overrides apply to the configured replicas by position.
 | REPLICA#_AUTO_SETUP (bool)                                   | bool   | Automatically setup the instance if it is not initialized                                            |
 | REPLICA#_INTERFACE_NAME (string)                             | string | Network interface name                                                                               |
 | REPLICA#_DHCP_SERVER_ENABLED (bool)                          | bool   | Enable DHCP server                                                                                   |
+| REPLICA#_DNS_CONFIG_EXCLUDED_FIELDS (slice)                  | slice  | DNS server settings to keep local on this replica                                                    |
 | REPLICA#_FEATURES_DNS_ACCESS_LISTS (bool)                    | bool   | Sync DNS access lists                                                                                |
 | REPLICA#_FEATURES_DNS_SERVER_CONFIG (bool)                   | bool   | Sync DNS server config                                                                               |
 | REPLICA#_FEATURES_DNS_REWRITES (bool)                        | bool   | Sync DNS rewrites                                                                                    |
@@ -286,6 +309,8 @@ replica:
   interfaceName:
   # Enable DHCP server (bool)
   dhcpServerEnabled:
+  # DNS server settings to keep local on this replica ([]string)
+  dnsConfigExcludedFields:
   # Feature flags for this replica (struct)
   features:
     #  (struct)
@@ -350,6 +375,8 @@ replicas:
     interfaceName:
     # Enable DHCP server (bool)
     dhcpServerEnabled:
+    # DNS server settings to keep local on this replica ([]string)
+    dnsConfigExcludedFields:
     # Feature flags for this replica (struct)
     features:
       #  (struct)
