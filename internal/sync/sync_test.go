@@ -2,6 +2,9 @@ package sync
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -622,8 +625,8 @@ func TestSync(t *testing.T) {
 				env.cl.EXPECT().Status().Return(nil, client.ErrSetupNeeded)
 				env.cl.EXPECT().Setup().Return(env.te)
 				st, err := env.w.statusWithSetup(l, inst, env.cl)
-				if err == nil {
-					t.Error("statusWithSetup() error = nil, want error")
+				if !errors.Is(err, env.te) {
+					t.Errorf("statusWithSetup() error = %v, want %v", err, env.te)
 				}
 				if st != nil {
 					t.Errorf("statusWithSetup() st = %v, want nil", st)
@@ -1602,7 +1605,9 @@ func TestSync(t *testing.T) {
 				// origin
 				env.cl.EXPECT().Host()
 				env.cl.EXPECT().Status().Return(&model.ServerStatus{Version: "v0.106.9"}, nil)
-				env.w.sync()
+				if err := env.w.syncOnce(); err == nil {
+					t.Error("syncOnce() accepted an unsupported origin version")
+				}
 			})
 			t.Run("replica version is too small", func(t *testing.T) {
 				env := newTestEnv(t)
@@ -1654,7 +1659,9 @@ func TestSync(t *testing.T) {
 				// replica
 				env.cl.EXPECT().Host().Times(2)
 				env.cl.EXPECT().Status().Return(&model.ServerStatus{Version: "v0.106.9"}, nil)
-				env.w.sync()
+				if err := env.w.syncOnce(); err == nil {
+					t.Error("syncOnce() accepted an unsupported replica version")
+				}
 			})
 		})
 
@@ -1682,12 +1689,51 @@ func TestSync(t *testing.T) {
 					t.Error("Sync() error = nil, want error")
 				}
 			})
-			t.Run("should run sync once", func(_ *testing.T) {
-				// worker creation is internal, but we can mock createClient in newTestEnv
-				// but Sync creates its own worker.
-				// For better testing we should probably refactor Sync to accept a factory.
-				// Given I should not refactor too much, I will focus on methods that are more easily testable.
-			})
+			for _, tc := range []struct {
+				name            string
+				failStatus      int32
+				wantStatusCalls int32
+			}{
+				{"success", 0, 3},
+				{"origin fails", 1, 1},
+				{"first replica fails", 2, 3},
+				{"last replica fails", 3, 3},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					// Fail by call order since the order of unique replicas is unspecified.
+					var calls atomic.Int32
+					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						switch r.URL.Path {
+						case "/control/status", "/a/status", "/b/status":
+							if calls.Add(1) == tc.failStatus {
+								w.WriteHeader(http.StatusServiceUnavailable)
+								return
+							}
+							_, _ = fmt.Fprintf(w, `{"version":%q}`, versions.MinAgh)
+						case "/control/rewrite/list":
+							_, _ = w.Write([]byte("[]"))
+						default:
+							_, _ = w.Write([]byte("{}"))
+						}
+					}))
+					defer server.Close()
+
+					cfg := &types.Config{
+						RunOnStart: true,
+						Origin:     &types.AdGuardInstance{URL: server.URL},
+						Replicas:   []types.Replica{{URL: server.URL, APIPath: "a"}, {URL: server.URL, APIPath: "b"}},
+					}
+					if err := cfg.Init(); err != nil {
+						t.Fatal(err)
+					}
+					if err := Sync(cfg); (err != nil) != (tc.failStatus != 0) {
+						t.Errorf("Sync() error = %v, failed status call = %d", err, tc.failStatus)
+					}
+					if got := calls.Load(); got != tc.wantStatusCalls {
+						t.Errorf("status calls = %d, want %d", got, tc.wantStatusCalls)
+					}
+				})
+			}
 		})
 
 		t.Run("worker.status", func(t *testing.T) {
@@ -1741,9 +1787,11 @@ func TestSync(t *testing.T) {
 				env := newTestEnv(t)
 				env.w.cfg.Origin = &types.AdGuardInstance{URL: "http://origin"}
 				env.w.createClient = func(_ types.AdGuardInstance, _ time.Duration) (client.Client, error) {
-					return nil, errors.New("creation error")
+					return nil, env.te
 				}
-				env.w.sync()
+				if err := env.w.syncOnce(); !errors.Is(err, env.te) {
+					t.Errorf("syncOnce() error = %v, want %v", err, env.te)
+				}
 				if env.w.running.Load() {
 					t.Error("worker should not be running")
 				}
@@ -1760,8 +1808,10 @@ func TestSync(t *testing.T) {
 				env.w.cfg.Origin = &types.AdGuardInstance{URL: "http://origin"}
 				env.cl.EXPECT().Status().Return(&model.ServerStatus{Version: versions.MinAgh}, nil)
 				env.cl.EXPECT().Host().Return("origin")
-				env.cl.EXPECT().ProfileInfo().Return(nil, errors.New("profile error"))
-				env.w.sync()
+				env.cl.EXPECT().ProfileInfo().Return(nil, env.te)
+				if err := env.w.syncOnce(); !errors.Is(err, env.te) {
+					t.Errorf("syncOnce() error = %v, want %v", err, env.te)
+				}
 			})
 			t.Run("should prefetch DHCP and TLS if replica enables them even if global disabled", func(t *testing.T) {
 				env := newTestEnv(t)
@@ -1819,21 +1869,47 @@ func TestSync(t *testing.T) {
 			t.Run("should handle client creation error", func(t *testing.T) {
 				env := newTestEnv(t)
 				env.w.createClient = func(_ types.AdGuardInstance, _ time.Duration) (client.Client, error) {
-					return nil, errors.New("creation error")
+					return nil, env.te
 				}
-				env.w.syncTo(l, &origin{status: &model.ServerStatus{}}, types.Replica{})
+				if err := env.w.syncTo(l, env.ac.origin, types.Replica{}); !errors.Is(err, env.te) {
+					t.Errorf("syncTo() error = %v, want %v", err, env.te)
+				}
 			})
 			t.Run("should handle status error", func(t *testing.T) {
 				env := newTestEnv(t)
-				env.cl.EXPECT().Status().Return(nil, errors.New("status error"))
+				env.w.cfg.ContinueOnError = true
+				env.cl.EXPECT().Status().Return(nil, env.te)
 				env.cl.EXPECT().Host().Return("replica").AnyTimes()
-				env.w.syncTo(l, &origin{status: &model.ServerStatus{}}, types.Replica{})
+				if err := env.w.syncTo(l, env.ac.origin, types.Replica{}); !errors.Is(err, env.te) {
+					t.Errorf("syncTo() error = %v, want %v", err, env.te)
+				}
 			})
 			t.Run("should handle version mismatch", func(t *testing.T) {
 				env := newTestEnv(t)
 				env.cl.EXPECT().Status().Return(&model.ServerStatus{Version: "v0.107.0"}, nil)
 				env.cl.EXPECT().Host().Return("replica").AnyTimes()
-				env.w.syncTo(l, &origin{status: &model.ServerStatus{Version: "v0.108.0"}}, types.Replica{})
+				env.ac.origin.status.Version = versions.MinAgh
+				if err := env.w.syncTo(l, env.ac.origin, types.Replica{}); err == nil {
+					t.Error("syncTo() accepted an unsupported replica version")
+				}
+			})
+			t.Run("should only tolerate action errors with continueOnError", func(t *testing.T) {
+				env := newTestEnv(t)
+				env.w.cfg.Features = types.Features{ClientSettings: true, DNS: types.DNS{AccessLists: true}}
+				env.ac.origin.status.Version = versions.MinAgh
+				env.ac.origin.accessList = &model.AccessList{}
+				env.cl.EXPECT().Status().Return(env.ac.origin.status, nil).Times(2)
+				env.cl.EXPECT().Host().Return("replica").AnyTimes()
+				env.cl.EXPECT().Clients().Return(nil, env.te).Times(2)
+
+				if err := env.w.syncTo(l, env.ac.origin, types.Replica{}); !errors.Is(err, env.te) {
+					t.Errorf("syncTo() error = %v, want %v", err, env.te)
+				}
+				env.w.cfg.ContinueOnError = true
+				env.cl.EXPECT().AccessList().Return(&model.AccessList{}, nil)
+				if err := env.w.syncTo(l, env.ac.origin, types.Replica{}); err != nil {
+					t.Errorf("syncTo() error = %v, want nil", err)
+				}
 			})
 			t.Run("should only execute actions enabled for replica with custom features", func(t *testing.T) {
 				env := newTestEnv(t)
@@ -1853,7 +1929,9 @@ func TestSync(t *testing.T) {
 					status:  &model.ServerStatus{Version: versions.MinAgh},
 					clients: &model.Clients{},
 				}
-				env.w.syncTo(l, originData, replicaInst)
+				if err := env.w.syncTo(l, originData, replicaInst); err != nil {
+					t.Errorf("syncTo() error = %v, want nil", err)
+				}
 			})
 		})
 		t.Run("runOnStartAsync", func(t *testing.T) {

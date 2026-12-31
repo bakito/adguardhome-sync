@@ -73,9 +73,7 @@ func Sync(cfg *types.Config) error {
 			return err
 		}
 		cl = cl.With("next-execution", sched.Next(time.Now()))
-		_, err = w.cron.AddFunc(cfg.Cron, func() {
-			w.sync()
-		})
+		_, err = w.cron.AddFunc(cfg.Cron, w.sync)
 		if err != nil {
 			cl.With("error", err).Error("Error during cron job setup")
 			return err
@@ -101,7 +99,7 @@ func Sync(cfg *types.Config) error {
 		}
 	} else if cfg.RunOnStart {
 		l.Info("Running sync on startup")
-		w.sync()
+		return w.syncOnce()
 	}
 
 	return nil
@@ -184,9 +182,14 @@ func (w *worker) getStatus(inst types.AdGuardInstance) replicaStatus {
 }
 
 func (w *worker) sync() {
+	// Background triggers rely on the errors logged by syncOnce.
+	_ = w.syncOnce()
+}
+
+func (w *worker) syncOnce() error {
 	if !w.running.CompareAndSwap(false, true) {
 		l.Info("Sync already running")
-		return
+		return nil
 	}
 	defer w.running.Store(false)
 	metrics.IncrementSyncCount()
@@ -194,7 +197,7 @@ func (w *worker) sync() {
 	oc, err := w.createClient(*w.cfg.Origin, w.cfg.ClientTimeout)
 	if err != nil {
 		l.With("error", err, "host", w.cfg.Origin.Host).Error("Error creating origin client")
-		return
+		return err
 	}
 
 	sl := l.With("from", oc.Host())
@@ -203,13 +206,13 @@ func (w *worker) sync() {
 	o.status, err = oc.Status()
 	if err != nil {
 		sl.With("error", err).Error("Error getting origin status")
-		return
+		return err
 	}
 
 	if versions.IsNewerThan(versions.MinAgh, o.status.Version) {
-		sl.With("error", err, "version", o.status.Version).
-			Errorf("Origin AdGuard Home version must be >= %s", versions.MinAgh)
-		return
+		err = fmt.Errorf("origin AdGuard Home version must be >= %s", versions.MinAgh)
+		sl.With("version", o.status.Version).Error(err)
+		return err
 	}
 
 	sl.With("version", o.status.Version).Info("Connected to origin")
@@ -223,82 +226,82 @@ func (w *worker) sync() {
 
 		clientErr := &client.Error{}
 		if !w.cfg.ContinueOnError || !errors.As(err, &clientErr) || clientErr.Code() != http.StatusUnauthorized {
-			return
+			return err
 		}
 	}
 
 	o.parental, err = oc.Parental()
 	if err != nil {
 		sl.With("error", err).Error("Error getting parental status")
-		return
+		return err
 	}
 	o.safeSearch, err = oc.SafeSearchConfig()
 	if err != nil {
 		sl.With("error", err).Error("Error getting safe search status")
-		return
+		return err
 	}
 	o.safeBrowsing, err = oc.SafeBrowsing()
 	if err != nil {
 		sl.With("error", err).Error("Error getting safe browsing status")
-		return
+		return err
 	}
 
 	o.rewriteSettings, err = oc.RewriteSettings()
 	if err != nil {
 		sl.With("error", err).Error("Error getting origin rewrite entries")
-		return
+		return err
 	}
 
 	o.rewriteEntries, err = oc.RewriteEntries()
 	if err != nil {
 		sl.With("error", err).Error("Error getting origin rewrite entries")
-		return
+		return err
 	}
 
 	o.blockedServicesSchedule, err = oc.BlockedServicesSchedule()
 	if err != nil {
 		sl.With("error", err).Error("Error getting origin blocked services schedule")
-		return
+		return err
 	}
 
 	o.filters, err = oc.Filtering()
 	if err != nil {
 		sl.With("error", err).Error("Error getting origin actionFilters")
-		return
+		return err
 	}
 	o.clients, err = oc.Clients()
 	if err != nil {
 		sl.With("error", err).Error("Error getting origin clients")
-		return
+		return err
 	}
 	o.queryLogConfig, err = oc.QueryLogConfig()
 	if err != nil {
 		sl.With("error", err).Error("Error getting query log config")
-		return
+		return err
 	}
 	o.statsConfig, err = oc.StatsConfig()
 	if err != nil {
 		sl.With("error", err).Error("Error getting stats config")
-		return
+		return err
 	}
 
 	o.accessList, err = oc.AccessList()
 	if err != nil {
 		sl.With("error", err).Error("Error getting access list")
-		return
+		return err
 	}
 
 	o.dnsConfig, err = oc.DNSConfig()
 	if err != nil {
 		sl.With("error", err).Error("Error getting dns config")
-		return
+		return err
 	}
 
 	if w.cfg.HasDHCPFeature() {
 		o.dhcpServerConfig, err = oc.DhcpConfig()
 		if err != nil {
 			sl.With("error", err).Error("Error getting dhcp server config")
-			return
+			return err
 		}
 	}
 
@@ -306,21 +309,24 @@ func (w *worker) sync() {
 		o.tlsConfig, err = oc.TLSConfig()
 		if err != nil {
 			sl.With("error", err).Error("Error getting tls config")
-			return
+			return err
 		}
 	}
 
-	replicas := w.cfg.UniqueReplicas()
-	for _, replica := range replicas {
-		w.syncTo(sl, o, replica)
+	var errs []error
+	for _, replica := range w.cfg.UniqueReplicas() {
+		if err := w.syncTo(sl, o, replica); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", replica.Host, err))
+		}
 	}
+	return errors.Join(errs...)
 }
 
-func (w *worker) syncTo(l *zap.SugaredLogger, o *origin, replica types.Replica) {
+func (w *worker) syncTo(l *zap.SugaredLogger, o *origin, replica types.Replica) error {
 	rc, err := w.createClient(replica.Instance(), w.cfg.ClientTimeout)
 	if err != nil {
 		l.With("error", err, "host", replica.Host).Error("Error creating replica client")
-		return
+		return err
 	}
 
 	rl := l.With("to", rc.Host())
@@ -342,16 +348,16 @@ func (w *worker) syncTo(l *zap.SugaredLogger, o *origin, replica types.Replica) 
 	if err != nil {
 		rl.With("error", err).Error("Error getting replica status")
 		withError = true
-		return
+		return err
 	}
 
 	rl.With("version", replicaStatus.Version).Info("Connected to replica")
 
 	if versions.IsNewerThan(versions.MinAgh, replicaStatus.Version) {
-		rl.With("error", err, "version", replicaStatus.Version).
-			Errorf("Replica AdGuard Home version must be >= %s", versions.MinAgh)
+		err = fmt.Errorf("replica AdGuard Home version must be >= %s", versions.MinAgh)
+		rl.With("version", replicaStatus.Version).Error(err)
 		withError = true
-		return
+		return err
 	}
 
 	if o.status.Version != replicaStatus.Version {
@@ -379,10 +385,11 @@ func (w *worker) syncTo(l *zap.SugaredLogger, o *origin, replica types.Replica) 
 			rl.With("error", err).Errorf("Error syncing %s", action.name())
 			withError = true
 			if !w.cfg.ContinueOnError {
-				return
+				return err
 			}
 		}
 	}
+	return nil
 }
 
 func (*worker) statusWithSetup(
@@ -395,7 +402,7 @@ func (*worker) statusWithSetup(
 		if replica.AutoSetup && errors.Is(err, client.ErrSetupNeeded) {
 			if serr := rc.Setup(); serr != nil {
 				rl.With("error", serr).Error("Error setup AdGuardHome")
-				return nil, err
+				return nil, serr
 			}
 			return rc.Status()
 		}
