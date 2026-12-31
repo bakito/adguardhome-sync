@@ -119,11 +119,8 @@ func (cfg *Config) UniqueReplicas() []Replica {
 	return r
 }
 
-// HasDHCPFeature checks whether DHCP syncing is needed by global config or any replica.
+// HasDHCPFeature reports whether any replica syncs DHCP server settings or static leases.
 func (cfg *Config) HasDHCPFeature() bool {
-	if cfg.Features.DHCP.ServerConfig || cfg.Features.DHCP.StaticLeases {
-		return true
-	}
 	for _, replica := range cfg.UniqueReplicas() {
 		f := replica.EffectiveFeatures(cfg.Features)
 		if f.DHCP.ServerConfig || f.DHCP.StaticLeases {
@@ -133,11 +130,8 @@ func (cfg *Config) HasDHCPFeature() bool {
 	return false
 }
 
-// HasTLSFeature checks whether TLS syncing is needed by global config or any replica.
+// HasTLSFeature reports whether any replica syncs TLS settings.
 func (cfg *Config) HasTLSFeature() bool {
-	if cfg.Features.TLSConfig {
-		return true
-	}
 	for _, replica := range cfg.UniqueReplicas() {
 		f := replica.EffectiveFeatures(cfg.Features)
 		if f.TLSConfig {
