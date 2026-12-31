@@ -379,6 +379,41 @@ func TestConfig_HasTLSFeature(t *testing.T) {
 	})
 }
 
+func TestConfig_ReplicaFeatureOverrides(t *testing.T) {
+	global := NewFeatures(true)
+	global.TLSConfig = true
+
+	tests := []struct {
+		name     string
+		second   *Features
+		wantDHCP bool
+		wantTLS  bool
+	}{
+		{name: "both replicas opt out", second: &Features{}},
+		{name: "second inherits global settings", wantDHCP: true, wantTLS: true},
+		{name: "second syncs DHCP server config", second: &Features{DHCP: DHCP{ServerConfig: true}}, wantDHCP: true},
+		{name: "second syncs static leases", second: &Features{DHCP: DHCP{StaticLeases: true}}, wantDHCP: true},
+		{name: "second syncs TLS config", second: &Features{TLSConfig: true}, wantTLS: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := Config{
+				Features: global,
+				Replicas: []Replica{
+					{URL: "http://replica1", Features: &Features{}},
+					{URL: "http://replica2", Features: tt.second},
+				},
+			}
+			if got := cfg.HasDHCPFeature(); got != tt.wantDHCP {
+				t.Errorf("HasDHCPFeature() = %t, want %t", got, tt.wantDHCP)
+			}
+			if got := cfg.HasTLSFeature(); got != tt.wantTLS {
+				t.Errorf("HasTLSFeature() = %t, want %t", got, tt.wantTLS)
+			}
+		})
+	}
+}
+
 func TestFeatures_UnmarshalFilters(t *testing.T) {
 	all := FiltersType{Blacklist: true, Whitelist: true, UserRules: true}
 	tests := []struct {
