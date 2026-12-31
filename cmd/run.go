@@ -35,6 +35,8 @@ var doCmd = &cobra.Command{
 			return nil
 		}
 
+		// A failed sync does not need the command's usage text.
+		cmd.SilenceUsage = true
 		return sync.Sync(cfg.Get())
 	},
 }
